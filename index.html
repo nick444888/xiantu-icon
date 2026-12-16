@@ -103,7 +103,7 @@ h1{color:#5b3a1e;text-shadow:0 2px 0 #fff3d6}
 <div class="cute-bottom">
 <div style="text-align:center"><span class="realm-pill" style="background:linear-gradient(90deg,#f5c86b,#e8a83c)">下一步</span></div>
 <div class="big-btns" style="margin-top:8px">
-<button class="big-btn big-blue" onclick="cultivate()">🧘 前往修行</button>
+<button class="big-btn big-blue" onclick="idleYears()">🧘 閉關十年</button>
 <button class="big-btn big-orange" onclick="openJourney()">✨ 三十天歷練</button>
 </div>
 <div class="bottom-nav">
@@ -261,6 +261,18 @@ function buyItem(k,c){if(S.stones<c){$('bag-info').textContent='靈石不足。'
 function craft(){if((S.bag['靈草']||0)>=2){S.bag['靈草']-=2;S.bag['回春丹']=(S.bag['回春丹']||0)+1;
  $('h-flavor').textContent='⚒ 百藝煉丹：靈草 x2 → 回春丹 x1。'}
  else{$('h-flavor').textContent='⚒ 靈草不足兩株，煉不了丹。去歷練採吧。'}}
+
+function idleYears(){let lines=[];for(let i=0;i<10;i++){S.year=(S.year||1)+1;S.exp+=6;
+ const ev=['閉關打坐，修為精進','山間採藥，靈草入囊','與同門切磋，身法見長','夜觀星象，偶有頓悟','坊市閒逛，撿了便宜'][Math.floor(Math.random()*5)];
+ if(ev.includes('靈草'))S.bag['靈草']=(S.bag['靈草']||0)+1;
+ if(ev.includes('便宜'))S.stones+=12;
+ lines.push(S.year+'歲：'+ev)}
+ if(S.exp>=100){S.exp-=100;S.maxhp+=10;S.hp=S.maxhp;lines.push('⚡ 天雷淬體，突破成功！')}
+ renderHome();$('h-flavor').innerHTML=lines.slice(-3).join('<br>')}
+
+function autoBattle(stance){let n=0;const t=setInterval(()=>{n++;
+ act(stance==='atk'?'atk':'def');
+ if(foe.hp<=0||S.hp<=1||n>=12){clearInterval(t)}},650)}
 function show(n){document.querySelectorAll('.screen').forEach(e=>e.classList.remove('on'));$('scr-'+n).classList.add('on')}
 function bars(){$('h-bars').innerHTML='氣血 <span class="bar hp"><i style="width:'+(S.hp/S.maxhp*100)+'%"></i></span>'+S.hp+'/'+S.maxhp+'<br>靈力 <span class="bar mp"><i style="width:'+(S.mp/S.maxmp*100)+'%"></i></span>'+S.mp+'/'+S.maxmp+'<br>靈石 '+S.stones+'　丹藥 '+S.pills+'　修為 '+S.exp}
 function topbar(){$('h-top').textContent='第'+S.year+'年　神魂 青雲子　氣血 '+S.hp+'/'+S.maxhp;$('h-act').textContent='行動 '+S.act;
