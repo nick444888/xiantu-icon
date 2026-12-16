@@ -292,6 +292,7 @@ function toggleTalent(el,name){const i=pickedTalents.indexOf(name);
  else if(pickedTalents.length<2){pickedTalents.push(name);el.style.outline='3px solid #b04a3a'}
  $('fate-intro').textContent='抽出六個天賦，選兩個帶走。已選 '+pickedTalents.length+' / 2';
  const b=$('talent-confirm');if(b)b.disabled=pickedTalents.length!==2}
+function pickFate(name){S.fate=name;show('home');renderHome()}
 function confirmTalents(){if(pickedTalents.length===2)pickFate(pickedTalents.join('＋'))}
 function drawFate(){pickedTalents=[];const pool=[...TALENTS].sort(()=>Math.random()-.5).slice(0,6);
  $('fate-intro').textContent='抽出六個天賦，選兩個帶走。';
