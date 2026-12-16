@@ -82,13 +82,13 @@ body{background:#e8dcc0}.wrap{background:#f7f0dc;border-color:#8a7a5a}
 .box,.card,.topbar,.res,.expbar,.nav-btn,.map-label{background:rgba(250,244,226,.96)!important;border-color:#8a7a5a!important;color:#3a2f22!important}
 .btn{background:linear-gradient(180deg,#f3e8cc,#e6d5a8);border-color:#8a7a5a;color:#3a2f22}
 .big-blue{background:linear-gradient(180deg,#5a6b7a,#3d4c5a);border-color:#d8cba8}
-.big-orange{background:linear-gradient(180deg,#b04a3a,#8c3628);border-color:#e8c8a8}#fate-cards img{height:74px;object-fit:cover}#fate-cards .card{padding:6px}#fate-cards b{font-size:14px}#fate-cards small{font-size:11px}#fate-cards>div{display:grid!important;grid-template-columns:1fr 1fr 1fr!important;gap:8px}#fate-cards .card{min-width:0;width:auto}#fate-cards img{width:100%;height:64px;object-fit:contain}</style>
+.big-orange{background:linear-gradient(180deg,#b04a3a,#8c3628);border-color:#e8c8a8}#fate-cards img{height:74px;object-fit:cover}#fate-cards .card{padding:6px}#fate-cards b{font-size:14px}#fate-cards small{font-size:11px}#fate-cards>div{display:grid!important;grid-template-columns:1fr 1fr 1fr!important;gap:8px}#fate-cards .card{min-width:0;width:auto}#fate-cards img{width:100%;height:64px;object-fit:contain}.screen{background:linear-gradient(180deg,#f7f0dc,#efe3c8)!important}.ybar{display:none!important}</style>
 <div class="wrap" id="wrap">
 <div class="screen on" id="scr-fate">
 <div class="eyebrow">天賦</div><h1>抽取天賦</h1>
 <div class="box" id="fate-intro"></div>
 <div id="fate-cards"></div>
-<div class="ybar"><img id="y1"><div><b style="color:#8ef2a8">玉簡：</b>挑一個吧。命這東西，能挑已經很不修仙了。</div></div>
+
 <button class="btn" style="margin:12px auto 0;padding:10px 34px" onclick="drawFate()">重抽（免費）</button>
 </div>
 <div class="screen cute-home" id="scr-home">
@@ -163,7 +163,7 @@ body{background:#e8dcc0}.wrap{background:#f7f0dc;border-color:#8a7a5a}
 <div class="eyebrow" id="e-eyebrow" style="margin-top:10px"></div><h1 id="e-title"></h1>
 <div class="box" id="e-text"></div>
 <div class="sceneimg" id="e-scene"><img class="hero" id="e-hero"><img class="evt" id="e-evt" style="display:none"></div>
-<div class="ybar"><img id="y3"><div><b style="color:#8ef2a8">玉簡：</b>事件不是答案題，是修仙界給你的收費陷阱。挑一個比較不貴的。</div></div>
+
 <div class="grid2" id="e-choices"></div>
 </div>
 <div class="screen" id="scr-battle">
@@ -187,7 +187,7 @@ body{background:#e8dcc0}.wrap{background:#f7f0dc;border-color:#8a7a5a}
 <div style="text-align:center;color:#cbbd97" id="s-sub"></div>
 <div class="sceneimg" id="s-scene"><img class="hero" id="s-hero"><img class="evt" id="s-chest"></div>
 <div class="sec">◆ 獲得獎勵 ◆</div><div id="s-rows"></div>
-<div class="ybar"><img id="y4"><div><b style="color:#8ef2a8">玉簡：</b><span id="s-yujian"></span></div></div>
+
 <button class="btn" style="margin-top:auto;padding:14px;font-size:17px" onclick="if(S.returnTo==='journey'){S.returnTo=null;show('journey')}else{show('home');renderHome()}">繼續</button>
 </div>
 </div>
