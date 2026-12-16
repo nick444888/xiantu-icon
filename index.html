@@ -291,11 +291,11 @@ function toggleTalent(el,name){const i=pickedTalents.indexOf(name);
  if(i>=0){pickedTalents.splice(i,1);el.style.outline=''}
  else if(pickedTalents.length<2){pickedTalents.push(name);el.style.outline='3px solid #b04a3a'}
  $('fate-intro').textContent='抽出六個天賦，選兩個帶走。已選 '+pickedTalents.length+' / 2';
- if(pickedTalents.length===2)setTimeout(()=>pickFate(pickedTalents.join('＋')),350)}
+ const b=$('talent-confirm');if(b)b.disabled=pickedTalents.length!==2}
 function drawFate(){pickedTalents=[];const pool=[...TALENTS].sort(()=>Math.random()-.5).slice(0,6);
  $('fate-intro').textContent='抽出六個天賦，選兩個帶走。';
  $('fate-cards').innerHTML='<div style="display:grid;grid-template-columns:1fr;gap:9px">'+pool.map(([n,d])=>'<button class="card" style="padding:8px" onclick="pickFate(\''+n+'\')"><img src="'+TALENT_ICONS[TALENTS.findIndex(t=>t[0]===n)%9]+'" style="width:100%;border-radius:8px"><b style="font-size:15px">'+n+'</b><small>'+d+'</small></button>').join('')+'</div>'
- +'<button class="btn" style="margin-top:12px;padding:12px" onclick="drawFate()">重新抽取</button>'}
+ +'<button class="btn" id="talent-confirm" disabled style="margin-top:12px;padding:14px;font-size:17px" onclick="pickFate(pickedTalents.join(\'＋\'))">確認這兩個天賦</button><button class="btn" style="margin-top:9px;padding:12px" onclick="drawFate()">重新抽取</button>'}
 function pickBell(v){S.bell=v;advanceMainline()}
 function advanceMainline(){S.ml++;S.exp+=6;renderMainline()}
 function pickFinale(i){S.finale=i;S.exp+=20;renderMainline()}
