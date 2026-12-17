@@ -5325,3 +5325,372 @@ window.__sixHand={deal6:deal6,pool6:pool6,render6:render6,mlReady6:mlReady6,
  openMainlineCard:openMainlineCard,tendText:tendText,route:route};
 })();
 </script>
+<script>
+/* ===== 事件牌/卷軸跳窗/選功法/靈根五邊形/前世印記+前世記憶（2026-12-17）=====
+   學《輪回修仙傳》呈現手法：事件牌、劇情卷軸、法術三選一、五行五邊形、命定天賦卷軸。
+   不抄圖文案程式；江湖百相既有素材；仙途本體數值/主線/傳承不動。
+   魔性核心=跨世記憶：選過下一世才知道答案，獎勵預覽只顯示已知資訊。 */
+(function(){
+'use strict';
+function $(id){return document.getElementById(id)}
+function esc(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+function placeName(){try{return PLACE2[S.place][0]}catch(e){return'江湖'}}
+function ensureMem(){ensureState();if(!S.pastMemory)S.pastMemory={};
+ if(!S.pastKnownCards)S.pastKnownCards={};if(!S.seenCardsThisLife)S.seenCardsThisLife={};
+ if(!S.markState)S.markState={};return S.pastMemory}
+var css=document.createElement('style');css.textContent=
+'#home-scene{height:92px!important;min-height:92px!important}'+
+'#hand{gap:7px}.hcard{padding:0!important;overflow:hidden;text-align:left!important;border-radius:9px;background:#FFF8E8;position:relative}'+
+'.evt-img{position:relative;height:58px;background-size:cover;background-position:center 62%;border-bottom:2px solid #211F16;overflow:hidden}'+
+'.evt-img img{position:absolute;right:2px;bottom:0;height:96%;max-width:72%;object-fit:contain;filter:drop-shadow(2px 2px 0 rgba(33,31,22,.45))}'+
+'.evt-type{position:absolute;left:0;top:5px;z-index:2;background:rgba(33,31,22,.88);color:#FFF6DE;font-size:11px;font-weight:900;letter-spacing:2px;padding:2px 7px 2px 5px;border-radius:0 4px 4px 0}'+
+'.evt-cost{position:absolute;right:4px;bottom:4px;z-index:2;background:#943F2D;color:#fff;font-size:11px;font-weight:900;padding:1px 6px;border-radius:4px}'+
+'.evt-body{padding:5px 7px 7px}.hcard .hn{font-size:15px!important;line-height:1.2;white-space:normal!important}'+
+'.hcard .hf{font-size:11px!important;min-height:27px!important;line-height:1.3}'+
+'.evt-reward{font-size:11px;font-weight:900;color:#354F31;min-height:15px}.evt-reward.unknown{color:#8a6d3b}'+
+'.hcard .htag{position:absolute;left:5px;top:26px;z-index:3;margin:0!important}'+
+'.scroll-strip{position:absolute;left:0;top:0;bottom:0;width:42px;z-index:5;background:linear-gradient(90deg,#234456,#3d5a73 70%,#234456);border-right:3px solid #211F16;color:#FFF6DE;display:flex;align-items:center;justify-content:center;writing-mode:vertical-rl;letter-spacing:6px;font-size:17px;font-weight:900;text-shadow:2px 2px 0 #211F16}'+
+'.scroll-strip:before,.scroll-strip:after{content:"";position:absolute;left:3px;right:3px;height:14px;background:#B29558;border:2px solid #211F16;border-radius:7px}'+
+'.scroll-strip:before{top:5px}.scroll-strip:after{bottom:5px}'+
+'#story .st-card,#jev .jev-card{position:relative;padding-left:42px;background:linear-gradient(180deg,#F3E7CB,#EDE0C9)}'+
+'#story .st-scene{height:25dvh;min-height:150px}#jev .jev-scene{height:24dvh;min-height:145px}'+
+'#story .st-scene img,#jev .jev-scene img.hero{left:10px}'+
+'#story .st-scene img.face{left:auto;right:12px;height:86%;border-radius:50%;width:118px;object-fit:cover;object-position:top}'+
+'.choice-meta{display:block;margin-top:3px;font-size:12px;font-weight:900;line-height:1.45}'+
+'.choice-meta .req-ok{color:#354F31}.choice-meta .req-no{color:#9a8b74}.choice-meta .rew{color:#943F2D}'+
+'.choice-meta .mem{color:#234456}.choice-meta .mem-bad{color:#943F2D}.choice-meta .unseen{color:#8a6d3b}'+
+'#scr-event{padding-left:56px}.event-scroll-strip{position:absolute;left:14px;top:14px;bottom:14px}'+
+'#skillpick,#marks{position:absolute;inset:0;z-index:90;display:none;background:rgba(24,19,12,.82);padding:12px;overflow-y:auto}'+
+'#skillpick.on,#marks.on{display:block}'+
+'.sp-title{text-align:center;color:#FFF6DE;font-size:27px;font-weight:900;letter-spacing:5px;text-shadow:2px 2px 0 #211F16;margin:8px 0 4px}'+
+'.sp-sub{text-align:center;color:#EDE0C9;font-size:13px;font-weight:700;margin-bottom:10px}'+
+'.sp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}'+
+'.sp-card{background:linear-gradient(180deg,#FFF8E8,#EDE0C9);border:2.5px solid #211F16;border-radius:10px;padding:9px 7px;text-align:center;color:#211F16;font-family:inherit;cursor:pointer;box-shadow:3px 3px 0 rgba(0,0,0,.4)}'+
+'.sp-card:active{transform:translateY(-5px)}.sp-el{display:inline-flex;width:34px;height:34px;border-radius:50%;align-items:center;justify-content:center;color:#fff;font-weight:900;font-size:17px;border:2px solid #211F16}'+
+'.sp-name{font-size:17px;font-weight:900;margin:5px 0 2px}.sp-qi{font-size:12px;font-weight:900;color:#234456}'+
+'.sp-desc{font-size:12px;line-height:1.55;color:#514638;font-weight:700;min-height:74px;text-align:left;margin-top:6px}'+
+'.sp-cost{font-size:12px;font-weight:900;color:#943F2D;border-top:1.5px solid #CBB98A;padding-top:6px}'+
+'.sp-abandon{display:block;margin:12px auto 4px;padding:11px 34px;font-size:16px}'+
+'@media(max-width:430px){.sp-desc{min-height:92px;font-size:11.5px}.sp-name{font-size:15.5px}}'+
+'.root-panel{background:rgba(255,250,238,.94);border:2px solid #211F16;border-radius:10px;padding:9px 10px;margin:8px 0;text-align:center}'+
+'.root-tags{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin-bottom:4px}'+
+'.root-tag{background:#943F2D;color:#fff;font-size:12px;font-weight:900;padding:2px 9px;border-radius:5px}'+
+'.root-tag.blue{background:#234456}.root-tag.gold{background:#B29558}'+
+'.root-pent{width:190px;max-width:72vw;height:auto;display:block;margin:2px auto}'+
+'.root-note{font-size:12.5px;font-weight:800;color:#514638;line-height:1.5}'+
+'.marks-scroll{position:relative;background:linear-gradient(180deg,#F3E7CB,#E5D29A);border:3px solid #211F16;border-radius:12px;padding:16px 12px 14px 56px;box-shadow:5px 5px 0 rgba(0,0,0,.45)}'+
+'.marks-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}'+
+'.mark-cell{background:rgba(255,250,238,.92);border:2px solid #211F16;border-radius:8px;padding:9px 5px;text-align:center;color:#211F16;font-family:inherit;cursor:pointer;min-height:118px}'+
+'.mark-cell img{width:38px;height:38px;object-fit:contain}.mark-cell b{display:block;font-size:14px;margin:3px 0}'+
+'.mark-cell small{display:block;font-size:11px;line-height:1.45;color:#514638;font-weight:700}'+
+'.mark-cell.locked{opacity:.48;filter:grayscale(.7);cursor:default}.mark-cell.chosen{outline:3px solid #943F2D;background:#FFF3D6}'+
+'.marks-note{font-size:12.5px;font-weight:800;color:#514638;line-height:1.6;margin:10px 2px}';
+document.head.appendChild(css);
+function snap(){var bag={};Object.keys(S.bag||{}).forEach(function(k){bag[k]=S.bag[k]});
+ return{hp:S.hp,mp:S.mp,silver:S.silver,stones:S.stones,exp:S.exp,insight:S.insight,
+  physique:S.physique,footwork:S.footwork,power:S.power,bag:bag,
+  aff:JSON.parse(JSON.stringify(S.aff||{}))}}
+function diffText(a,b){var out=[],names={hp:'氣血',mp:'靈力',silver:'銀兩',stones:'靈石',exp:'修為',
+ insight:'感悟',physique:'體魄',footwork:'身法',power:'功力'};
+ Object.keys(names).forEach(function(k){var d=(b[k]||0)-(a[k]||0);
+  if(d)out.push(names[k]+(d>0?' +':' ')+d)});
+ var items={};Object.keys(a.bag).concat(Object.keys(b.bag)).forEach(function(k){items[k]=1});
+ Object.keys(items).forEach(function(k){var d=(b.bag[k]||0)-(a.bag[k]||0);
+  if(d)out.push(k+(d>0?' +':' ')+d)});
+ Object.keys(b.aff).forEach(function(k){var d=(b.aff[k]||0)-(a.aff[k]||0);
+  if(d)out.push('好感 '+(d>0?'+':'')+d)});
+ return out.join('、')}
+function recordMemory(key,choice,result){ensureMem();
+ S.pastMemory[key]={choice:choice,result:result||'平安無事',life:S.reinc,
+  bad:/氣血 -|銀兩 -|靈石 -/.test(result||'')};}
+function memoryFor(key){ensureMem();return S.pastMemory[key]||null}
+var CARD_META={
+ sense:['日常','home','meditate','青雲訣'],cultivate:['日常','home','meditate','修為精進'],
+ break:['破境','battle','cast','境界提升'],mainline:['主線','realm','talisman','抉擇影響結局'],
+ heal:['日常','home','pill','氣血回復'],rest:['日常','home','pill','氣血 +8'],
+ apprentice:['宗門','sect','book','本門功法'],sectroute:['宗門','sect','book','宗門日常'],
+ npcvisit:['事件','sect','npc','好感'],npcbond:['事件','sect','npc','好感・感悟'],
+ journey:['事件','battle','walk','材料・奇遇'],explore:['事件','battle','herb','奇遇・材料'],
+ focus:['路線','battle','gourd','影響歷練'],focus2:['路線','battle','gourd','影響歷練'],
+ alchemy:['日常','market','pill','丹藥・法寶'],market:['日常','market','stone','丹藥材料'],
+ zones:['秘境','realm','chest','秘境收穫'],boss:['險地','battle','beast','妖王掉落'],
+ residence:['日常','home','gourd','休養升級'],sectbase:['宗門','sect','book','貢獻'],
+ mini:['試煉','realm','chest','材料獎勵'],codex:['圖鑑','market','book','成就・法寶']};
+function cardImg(kind){
+ if(kind==='npc'){var i=(S.route&&S.route.bond!=null)?S.route.bond:0;return NPC_FACES[i%NPC_FACES.length]}
+ if(kind==='beast')return BEAST_IMGS[Math.min(BEAST_IMGS.length-1,2+S.realm*3)];
+ if(HERO[kind])return HERO[kind];if(ITEMS[kind])return ITEMS[kind];return ITEMS.book}
+function transformHand(){ensureMem();var hand=$('hand');if(!hand)return;
+ Array.prototype.slice.call(hand.querySelectorAll('.hcard')).forEach(function(b){
+  if(b.dataset.evt)return;var id=b.dataset.card||'';
+  var nameEl=b.querySelector('.hn'),fxEl=b.querySelector('.hf'),costEl=b.querySelector('.hc'),tagEl=b.querySelector('.htag');
+  var name=nameEl?nameEl.textContent:'',fx=fxEl?fxEl.textContent:'',cost=costEl?costEl.textContent:'';
+  var meta=CARD_META[id];
+  if(!meta&&id.indexOf('travel-')===0){var p=id.slice(7);
+   meta=['移動',{town:'market',forest:'battle',cave:'realm',sect:'sect'}[p]||'market','walk','抵達'+PLACE2[p][0]]}
+  meta=meta||['事件','realm','book','未知收穫'];
+  var known=!!S.pastKnownCards[id];
+  b.dataset.evt='1';
+  b.innerHTML='<div class="evt-img" style="background-image:url('+BGS[meta[1]]+')">'
+   +'<span class="evt-type">'+meta[0]+'</span><img src="'+cardImg(meta[2])+'">'
+   +'<span class="evt-cost">'+esc(cost)+'</span></div>'
+   +(tagEl&&tagEl.style.visibility!=='hidden'?tagEl.outerHTML:'')
+   +'<div class="evt-body"><div class="hn">'+esc(name)+'</div><div class="hf">'+esc(fx)+'</div>'
+   +'<div class="evt-reward'+(known?'':' unknown')+'">'+(known?'✦ '+esc(meta[3]):'？ 未曾經歷，結果未知')+'</div></div>';
+  b.addEventListener('click',function(){ensureMem();S.seenCardsThisLife[id]=1},true);
+ })}
+var handObs=null;
+function watchHand(){var hand=$('hand');if(!hand||handObs)return;
+ handObs=new MutationObserver(function(){transformHand()});
+ handObs.observe(hand,{childList:true});transformHand()}
+function ensureStrip(card,cls){if(!card)return null;
+ var s=card.querySelector('.scroll-strip');
+ if(!s){s=document.createElement('div');s.className='scroll-strip '+(cls||'');card.appendChild(s)}
+ s.textContent=placeName();return s}
+function reqReward(label){var req=[],rew=[],m;
+ if(m=label.match(/銀兩\s*(\d+)/))req.push(['需要銀兩 '+m[1],S.silver>=+m[1]]);
+ if(m=label.match(/氣血\s*(\d+)\+/))req.push(['需要氣血 '+m[1],S.hp>=+m[1]]);
+ if(m=label.match(/體魄\s*(\d+)/))req.push(['需要體魄 '+m[1],(S.physique||0)>=+m[1]]);
+ if(m=label.match(/感悟\s*(\d+)/))req.push(['需要感悟 '+m[1],(S.insight||0)>=+m[1]]);
+ if(m=label.match(/身法\s*(\d+)/))req.push(['需要身法 '+m[1],(S.footwork||0)>=+m[1]]);
+ if(/求真/.test(label))rew.push('求真傾向 +');
+ if(/守門/.test(label))rew.push('守門傾向 +');
+ if(/傳道/.test(label))rew.push('傳道傾向 +');
+ return{req:req,rew:rew}}
+function annotateBtn(b,memKey,choiceId,knownReward){
+ if(!b||b.dataset.scrollMeta)return;b.dataset.scrollMeta='1';
+ var label=b.textContent,rr=reqReward(label),parts=[];
+ rr.req.forEach(function(r){parts.push('<span class="'+(r[1]?'req-ok':'req-no')+'">'+r[0]+(r[1]?' ✓':'（未達，仍可選）')+'</span>')});
+ var mem=memKey?memoryFor(memKey):null;
+ var remembered=mem&&String(mem.choice)===String(choiceId);
+ if(remembered){
+  parts.push('<span class="'+(mem.bad?'mem-bad':'mem')+'">前世記憶：第'+mem.life+'世選過，結果 '+esc(mem.result)+'</span>');
+ }else if(memKey){
+  parts.push('<span class="unseen">未曾經歷</span>');
+  Array.prototype.slice.call(b.querySelectorAll('small')).forEach(function(s){
+   if(/\+|好感|銀兩|感悟|材料|修為/.test(s.textContent))s.style.display='none'});
+ }
+ if(knownReward&&remembered)parts.push('<span class="rew">'+esc(knownReward)+'</span>');
+ else rr.rew.forEach(function(r){parts.push('<span class="rew">'+r+'</span>')});
+ if(parts.length){var d=document.createElement('span');d.className='choice-meta';
+  d.innerHTML=parts.join('<br>');b.appendChild(d)}}
+function dressStory(){var ov=$('story');if(!ov||!ov.classList.contains('on'))return;
+ ensureStrip(ov.querySelector('.st-card'));
+ var title=($('st-title')||{}).textContent||'',name=($('st-name')||{}).textContent||'';
+ Array.prototype.slice.call(document.querySelectorAll('#st-btns .btn')).forEach(function(b,i){
+  var label=b.textContent,memKey=null,choiceId=label;
+  if(/第一章|第二章|第三章|第四章|第五章|主線|最後的選擇/.test(name+title))
+   memKey='ml:'+S.chapter+'-'+S.mlStep;
+  else if(typeof curNpc!=='undefined'&&curNpc!=null&&NPCS[curNpc]&&i<2){
+   memKey='npc:'+curNpc;choiceId=(i===0?'care':'duty')}
+  annotateBtn(b,memKey,choiceId,null)})}
+function dressJev(){var ov=$('jev');if(!ov||!ov.classList.contains('on'))return;
+ ensureStrip(ov.querySelector('.jev-card'));
+ var ev=(typeof J!=='undefined'&&J&&J.event5)?J.event5:null;
+ Array.prototype.slice.call(document.querySelectorAll('#jev-btns .btn')).forEach(function(b,i){
+  if(ev&&ev.options&&ev.options[i])
+   annotateBtn(b,'ev:'+ev.id,ev.options[i].id,ev.options[i].hint||null);
+  else annotateBtn(b,null,null,null)})}
+function dressEvent(){var scr=$('scr-event');if(!scr||!scr.classList.contains('on'))return;
+ var strip=scr.querySelector('.event-scroll-strip');
+ if(!strip){strip=document.createElement('div');
+  strip.className='scroll-strip event-scroll-strip';scr.appendChild(strip)}
+ strip.textContent=placeName();
+ var ev=currentEventFromDom();
+ Array.prototype.slice.call(document.querySelectorAll('#e-choices .btn')).forEach(function(b,i){
+  if(ev&&ev.options&&ev.options[i])
+   annotateBtn(b,'ev:'+ev.id,ev.options[i].id,ev.options[i].hint||null);
+  else annotateBtn(b,null,null,null)})}
+function watchOverlay(id,fn){var el=$(id);if(!el)return;
+ new MutationObserver(function(){setTimeout(fn,20)}).observe(el,
+  {attributes:true,attributeFilter:['class'],childList:true,subtree:true})}
+function currentEventFromDom(){var t=($('e-title')||{}).textContent||'';
+ var pool=(typeof EV5!=='undefined')?EV5:[];
+ return pool.filter(function(e){return e.title===t&&e.place===S.place})[0]||
+  pool.filter(function(e){return e.title===t})[0]||null}
+if(typeof window.pickEvent5==='function'){var _pickEvent5=window.pickEvent5;
+ window.pickEvent5=function(i){var ev=currentEventFromDom();
+  var before=snap(),r=_pickEvent5(i);
+  if(ev&&ev.options&&ev.options[i]&&r!==false)
+   recordMemory('ev:'+ev.id,ev.options[i].id,diffText(before,snap()));
+  return r}}
+if(typeof window.pickNpc==='function'){var _pickNpcM=window.pickNpc;
+ window.pickNpc=function(kind){var i=(typeof curNpc!=='undefined')?curNpc:null,before=snap();
+  var r=_pickNpcM(kind);
+  if(i!=null)recordMemory('npc:'+i,kind,diffText(before,snap()));
+  return r}}
+['pickBell','mlChoice','advanceMainline'].forEach(function(fn){
+ if(typeof window[fn]!=='function')return;var old=window[fn];
+ window[fn]=function(v){var key='ml:'+S.chapter+'-'+S.mlStep,before=snap();
+  var r=old.apply(this,arguments);
+  recordMemory(key,v||fn,diffText(before,snap())||'主線推進');
+  return r}});
+var sp=document.createElement('div');sp.id='skillpick';
+sp.innerHTML='<div class="sp-title">選擇新功法</div><div class="sp-sub" id="sp-sub"></div>'
+ +'<div class="sp-grid" id="sp-grid"></div>'
+ +'<button class="btn sp-abandon" id="sp-abandon">放棄</button>';
+$('wrap').appendChild(sp);
+var EL_INFO={metal:['金','#B29558'],wood:['木','#354F31'],water:['水','#234456'],
+ fire:['火','#943F2D'],earth:['土','#80634D'],thunder:['雷','#5b4a8a'],
+ ice:['冰','#4a7a8a'],wind:['風','#626F55'],light:['光','#c9a227'],shadow:['影','#333']};
+var GROUP_EL={sword:'metal',mountain:'earth',alchemy:'wood',wanderer:'metal',
+ thunder:'thunder',formation:'earth',flame:'fire',soul:'water',body:'earth',neutral:'metal'};
+function skillEl(k){try{if(typeof SKILL_EL!=='undefined'&&SKILL_EL[k.name])return SKILL_EL[k.name]}catch(e){}
+ return GROUP_EL[k.group]||'metal'}
+function eligibleSkills(){ensureState();
+ return SKILLS.filter(function(k){return !S.learned.includes(k.name)&&!skillLock(k)&&
+  (k.group===S.school||k.group==='neutral')})
+  .sort(function(a,b){return (a.cost-b.cost)||(a.base-b.base)})}
+var spShownKey='';
+window.openSkillPick=function(force){
+ var pool=eligibleSkills();if(!pool.length)return false;
+ var key=[S.school,S.learned.length,S.day].join('|');
+ if(!force&&spShownKey===key)return false;spShownKey=key;
+ var start=pool.length>3?((S.day+S.learned.length)%(pool.length-2)):0;
+ var picks=pool.slice(start,start+3);if(picks.length<3)picks=pool.slice(0,3);
+ $('sp-sub').textContent=(S.school?SCHOOLS[S.school]+'・':'')+'三選一，學費與天數照功法閣；放棄不扣任何東西';
+ $('sp-grid').innerHTML='';
+ picks.forEach(function(k){var el=EL_INFO[skillEl(k)]||EL_INFO.metal;
+  var b=document.createElement('button');b.className='sp-card';b.dataset.skill=k.name;
+  b.innerHTML='<span class="sp-el" style="background:'+el[1]+'">'+el[0]+'</span>'
+   +'<div class="sp-name">'+esc(k.name)+'</div><div class="sp-qi">靈力 '+k.qi+'・威力 '+k.base+'</div>'
+   +'<div class="sp-desc">'+esc(k.desc)+'</div>'
+   +'<div class="sp-cost">學費銀兩 '+k.cost+'・'+(k.days||2)+'日</div>';
+  b.onclick=function(){sp.classList.remove('on');learnSkill(k.name)};
+  $('sp-grid').appendChild(b)});
+ sp.classList.add('on');try{sfx('big')}catch(e){}return true};
+$('sp-abandon').onclick=function(){sp.classList.remove('on')};
+if(typeof window.joinSchool==='function'){var _joinM=window.joinSchool;
+ window.joinSchool=function(id){var before=S.school,r=_joinM(id);
+  if(!before&&S.school)setTimeout(function(){openSkillPick(true)},650);
+  return r}}
+if(typeof window.openSkills==='function'){var _openSkillsM=window.openSkills;
+ window.openSkills=function(){var r=_openSkillsM.apply(this,arguments);
+  var list=$('sk-list');
+  if(list&&S.school&&eligibleSkills().length&&!$('sp-open-btn')){
+   var b=document.createElement('button');b.id='sp-open-btn';b.className='btn';
+   b.style.cssText='width:100%;margin:8px 0;padding:13px;font-size:16.5px';
+   b.textContent='✦ 選擇新功法（三選一）';
+   b.onclick=function(){openSkillPick(true)};
+   list.insertBefore(b,list.firstChild)}
+  return r}}
+var PENT=[['metal','金','#B29558'],['wood','木','#354F31'],['water','水','#234456'],
+ ['fire','火','#943F2D'],['earth','土','#80634D']];
+function rootValues(){var roots=S.roots||[],vals={};
+ PENT.forEach(function(p){vals[p[0]]=1});
+ roots.forEach(function(r,i){vals[r]=i===0?(S.rootType==='single'?5:4):3});
+ return vals}
+function pentagonHtml(){var vals=rootValues(),cx=100,cy=92,R=62,pts=[],grid=[],labels='';
+ function pt(i,frac){var a=-Math.PI/2+i*2*Math.PI/5;
+  return[cx+Math.cos(a)*R*frac,cy+Math.sin(a)*R*frac]}
+ [1,.66,.33].forEach(function(f){var g=[];
+  for(var i=0;i<5;i++){var p=pt(i,f);g.push(p[0].toFixed(1)+','+p[1].toFixed(1))}
+  grid.push('<polygon points="'+g.join(' ')+'" fill="none" stroke="#CBB98A" stroke-width="1.5"/>')});
+ PENT.forEach(function(p,i){var v=vals[p[0]],q=pt(i,v/5),lab=pt(i,1.22);
+  pts.push(q[0].toFixed(1)+','+q[1].toFixed(1));
+  labels+='<circle cx="'+lab[0].toFixed(1)+'" cy="'+lab[1].toFixed(1)+'" r="13" fill="'+p[2]+'" stroke="#211F16" stroke-width="2"/>'
+   +'<text x="'+lab[0].toFixed(1)+'" y="'+(lab[1]+5).toFixed(1)+'" text-anchor="middle" font-size="14" font-weight="900" fill="#fff">'+p[1]+'</text>'
+   +'<text x="'+lab[0].toFixed(1)+'" y="'+(lab[1]+26).toFixed(1)+'" text-anchor="middle" font-size="12" font-weight="900" fill="#514638">'+v+'</text>'});
+ var tags='<span class="root-tag">'+esc(S.root||'靈根未定')+'</span>'
+  +'<span class="root-tag blue">資質 '+(S.aptitude||'?')+'／5</span>'
+  +(S.variantRoot?'<span class="root-tag gold">異靈根</span>':'')
+  +(S.talents||[]).map(function(t){return'<span class="root-tag blue">'+esc(t)+'</span>'}).join('');
+ return'<div class="root-panel"><div class="root-tags">'+tags+'</div>'
+  +'<svg class="root-pent" viewBox="0 0 200 190">'+grid.join('')
+  +'<polygon points="'+pts.join(' ')+'" fill="rgba(148,63,45,.35)" stroke="#943F2D" stroke-width="2.5"/>'
+  +labels+'</svg><div class="root-note">'+esc(S.rootFx||'')+'</div></div>'}
+window.rootPentagonHtml=pentagonHtml;
+var _showStoryM=window.showStory;
+if(typeof _showStoryM==='function')window.showStory=function(scenes,cb){
+ (scenes||[]).forEach(function(sc){
+  if(sc&&sc.title==='測靈根'&&String(sc.extra||'').indexOf('root-panel')<0)
+   sc.extra=(sc.extra||'')+pentagonHtml()});
+ var r=_showStoryM(scenes,cb);setTimeout(dressStory,40);return r};
+if(typeof window.drawFate==='function'){var _drawFateM=window.drawFate;
+ window.drawFate=function(){var r=_drawFateM.apply(this,arguments);ensureMem();
+  var intro=$('fate-intro');
+  if(intro&&!$('fate-root-panel')){var d=document.createElement('div');
+   d.id='fate-root-panel';d.innerHTML=pentagonHtml();intro.after(d)}
+  else if($('fate-root-panel'))$('fate-root-panel').innerHTML=pentagonHtml();
+  if(intro&&!$('fate-marks-btn')){var b=document.createElement('button');
+   b.id='fate-marks-btn';b.className='btn';
+   b.style.cssText='width:100%;margin:8px 0;padding:12px;font-size:16px';
+   b.textContent='☯ 前世印記（開局選一個）';
+   b.onclick=function(){openMarks()};intro.after(b)}
+  return r}}
+if(typeof window.openPeople==='function'){var _openPeopleM=window.openPeople;
+ window.openPeople=function(){var r=_openPeopleM.apply(this,arguments);
+  var box=$('ml-box');
+  if(box&&!$('people-root-panel')){var d=document.createElement('div');
+   d.id='people-root-panel';d.innerHTML=pentagonHtml()
+    +'<button class="btn" style="width:100%;padding:12px;font-size:16px" onclick="openMarks()">☯ 前世印記</button>';
+   box.after(d)}
+  return r}}
+var MARKS=[
+ {id:'bell',name:'問鈴印記',img:'talisman',desc:'開局感悟 +2',
+  cond:function(){return (S.legacy||[]).length>0||typeof S.finale==='number'},
+  condText:'完成一世輪迴',apply:function(){S.insight+=2}},
+ {id:'realm',name:'破境印記',img:'sword',desc:'開局功力 +2',
+  cond:function(){return (S.legacy||[]).some(function(l){return['築基','金丹','元嬰','化神'].indexOf(l.realm)>=0})},
+  condText:'前世達築基以上',apply:function(){S.power+=2}},
+ {id:'body',name:'熬體印記',img:'pill',desc:'開局體魄 +2',
+  cond:function(){return (S.legacy||[]).some(function(l){return(l.age||0)>=60})},
+  condText:'前世享年 60 以上',apply:function(){S.physique+=2}},
+ {id:'swift',name:'行腳印記',img:'gourd',desc:'開局身法 +2',
+  cond:function(){return (S.sightings||[]).length>=3},
+  condText:'歷世見聞達 3 處',apply:function(){S.footwork+=2}},
+ {id:'craft',name:'匠心印記',img:'stone',desc:'開局銀兩 +10',
+  cond:function(){return (S.blueprints||[]).length>=1},
+  condText:'歷世留有法寶圖紙',apply:function(){S.silver+=10}},
+ {id:'ach',name:'戰意印記',img:'chest',desc:'開局靈石 +5',
+  cond:function(){return Object.keys(S.achievements||{}).length>=1},
+  condText:'歷世達成任一成就',apply:function(){S.stones+=5}}];
+var mk=document.createElement('div');mk.id='marks';
+mk.innerHTML='<div class="marks-scroll"><div class="scroll-strip">前世印記</div>'
+ +'<div class="sp-title" style="color:#211F16;text-shadow:none">前世印記</div>'
+ +'<div class="marks-note" id="marks-note"></div><div class="marks-grid" id="marks-grid"></div>'
+ +'<button class="btn sp-abandon" id="marks-close">合上卷軸</button></div>';
+$('wrap').appendChild(mk);
+window.openMarks=function(){ensureMem();
+ var canChoose=S.markState.life!==S.reinc&&(!S.talents||!S.talents.length||S.day<=3);
+ $('marks-note').innerHTML='歷世結算累積印記，開局選一個加成（小幅，照傳承選一精神；本命法寶／感悟傳承照舊，不衝突）。<br>'
+  +(S.markState.life===S.reinc?'本世已選：<b>'+esc(S.markState.name||'')+'</b>'
+    :canChoose?'點一個已解鎖印記帶進這一世。':'開局期已過，本世不能再選；下一世開局再來。')
+  +'<br>歷世：'+((S.legacy||[]).length?(S.legacy.map(function(l){
+    return'第'+l.life+'世'+l.name+'・'+l.realm+'・享年'+l.age}).join('；')):'尚無前世紀錄');
+ var grid=$('marks-grid');grid.innerHTML='';
+ MARKS.forEach(function(m){var unlocked=m.cond(),
+   chosen=S.markState.id===m.id&&S.markState.life===S.reinc;
+  var b=document.createElement('button');
+  b.className='mark-cell'+(unlocked?'':' locked')+(chosen?' chosen':'');
+  b.dataset.mark=m.id;
+  b.innerHTML='<img src="'+ITEMS[m.img]+'"><b>'+m.name+'</b><small>'
+   +(unlocked?m.desc:'未解鎖<br>'+m.condText)+'</small>';
+  b.onclick=function(){if(!unlocked||!canChoose)return;
+   m.apply();S.markState={id:m.id,name:m.name,life:S.reinc};
+   try{sfx('big');flashBig('前世印記・'+m.name)}catch(e){}
+   try{autoSave('mark')}catch(e){}
+   openMarks();if($('scr-home').classList.contains('on'))renderHome()};
+  grid.appendChild(b)});
+ mk.classList.add('on');return true};
+$('marks-close').onclick=function(){mk.classList.remove('on')};
+if(typeof window.chooseInherit==='function'){var _chooseM=window.chooseInherit;
+ window.chooseInherit=function(mode){ensureMem();
+  var keep={mem:JSON.parse(JSON.stringify(S.pastMemory)),
+   known:Object.assign({},S.pastKnownCards,S.seenCardsThisLife)};
+  var ok=_chooseM(mode);
+  if(ok){S.pastMemory=keep.mem;S.pastKnownCards=keep.known;
+   S.seenCardsThisLife={};S.markState={};ensureMem();
+   setTimeout(function(){openMarks()},900)}
+  return ok}}
+ensureMem();watchHand();watchOverlay('story',dressStory);
+watchOverlay('jev',dressJev);watchOverlay('scr-event',dressEvent);
+var _renderHomeM=window.renderHome;
+if(typeof _renderHomeM==='function')window.renderHome=function(){
+ var r=_renderHomeM.apply(this,arguments);watchHand();transformHand();return r};
+transformHand();
+window.__scrollCards={transformHand:transformHand,dressStory:dressStory,dressJev:dressJev,
+ dressEvent:dressEvent,openSkillPick:openSkillPick,eligibleSkills:eligibleSkills,
+ pentagonHtml:pentagonHtml,openMarks:openMarks,memoryFor:memoryFor,MARKS:MARKS};
+})();
+</script>
