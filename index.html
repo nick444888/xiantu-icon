@@ -5060,3 +5060,268 @@ window.__handBattle={renderHand:renderHand,dealHand:dealHand,recommendedId:recom
 })();
 
 </script>
+<script>
+/* ===== 首頁六牌・主線藏牌・決定分歧路線（2026-12-17）=====
+   使用者定版：主線不讓玩家自己按，藏在牌卡裡；首頁拿掉主線卡/地點卡/更多去處，
+   全部藏進 6 張牌卡，每次決定導致不同路線。數值/主線門檻/結局照原版不動。 */
+(function(){
+var css=document.createElement('style');css.textContent=
+/* 首頁瘦身：藏主線卡/地點卡/更多去處/舊大按鈕/接著走 */
+'#ml-card,#place-cards,#home-more,#next-step{display:none!important}'+
+'#scr-home .cute-bottom>.big-btns{display:none!important}'+
+'#r-power{display:none!important}'+
+'#home-scene{height:118px!important;min-height:118px!important}'+
+'#scr-home .cute-top{padding-bottom:2px!important}'+
+'#h-root{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:230px}'+
+/* 六牌 2列x3 */
+'#hand{display:grid!important;grid-template-columns:repeat(3,1fr);gap:7px}'+
+'.hcard{padding:6px 3px 6px!important}'+
+'.hcard img{width:34px!important;height:34px!important}'+
+'.hcard .hn{font-size:14.5px!important;white-space:normal!important;line-height:1.25}'+
+'.hcard .hf{font-size:11px!important;min-height:28px!important}'+
+'#route-line{margin:2px 2px 6px;font-size:12.5px;font-weight:900;color:#514638;text-align:center}'+
+'#route-line b{color:#943F2D}'+'#scene-trans{position:absolute;inset:0;z-index:65;display:none;background-size:cover;background-position:center 60%}'+'#scene-trans.on{display:block;animation:scenetrans .75s ease both}'+'@keyframes scenetrans{0%{opacity:0;transform:scale(1.06)}35%{opacity:1}80%{opacity:1}100%{opacity:1}}'+'#scene-trans .st-name2{position:absolute;left:0;right:0;top:34%;text-align:center;color:#FFF6DE;font-size:38px;font-weight:900;letter-spacing:8px;text-shadow:3px 3px 0 #211F16}'+'#scene-trans .st-sub2{position:absolute;left:0;right:0;top:34%;margin-top:56px;text-align:center;color:#EDE0C9;font-size:15px;font-weight:900;text-shadow:2px 2px 0 #211F16}';
+document.head.appendChild(css);
+function $(id){return document.getElementById(id)}
+function route(){ensureState();if(!S.route)S.route={tend:{guard:0,teach:0,truth:0},focus:null,bond:null};
+ if(!S.route.tend)S.route.tend={guard:0,teach:0,truth:0};return S.route}
+function tendText(){var t=route().tend;
+ return '守門 '+t.guard+'・傳道 '+t.teach+'・求真 '+t.truth}
+function topTend(){var t=route().tend;
+ return t.guard>=t.teach&&t.guard>=t.truth?0:(t.teach>=t.truth?1:2)}
+
+/* --- 場景靠牌決定：牌決定場景，場景決定下一手牌池 --- */
+var CARD_SCENE={
+ journey:['battle','霧竹林','三十天歷練'],explore:['battle','江湖路上','探索機緣'],
+ market:['market','青溪鎮坊市','坊市藥棚'],alchemy:['market','丹房工坊','煉丹製器'],
+ mainline:['realm','主線之地','主線推進'],apprentice:['sect','雲隱山門','拜師學藝'],
+ sectbase:['sect','宗門駐地','宗門'],sectroute:['sect','宗門','宗門修行'],
+ npcvisit:['sect','山門廊下','同門來訪'],npcbond:['sect','山門廊下','知己論道'],
+ zones:['realm','秘境入口','秘境狩獵'],boss:['battle','妖王領地','挑戰妖王'],
+ residence:['home','居所','休養'],heal:['home','居所','療傷休養'],rest:['home','居所','調息休整'],
+ sense:['home','靜室','感氣入門'],cultivate:['home','閉關之處','閉關修煉'],
+ break:['battle','天劫之下','突破'],mini:['realm','試煉之地','小遊戲'],
+ codex:['market','茶棚','成就圖鑑'],focus:['battle','江湖路上','定探索方向'],
+ focus2:['battle','江湖路上','探索路線']};
+function sceneOf(c){
+ if(c.id.indexOf('travel-')===0){var p=c.id.slice(7);
+  return[{town:'market',forest:'battle',cave:'realm',sect:'sect'}[p],PLACE2[p][0],'前往'+PLACE2[p][0]]}
+ return CARD_SCENE[c.id]||null}
+function sceneTrans(c,fn){
+ var sc=sceneOf(c);if(!sc){fn();return}
+ route().lastScene={bg:sc[0],name:sc[1]};
+ var ov=$('scene-trans');
+ if(!ov){ov=document.createElement('div');ov.id='scene-trans';
+  ov.innerHTML='<div class="st-name2"></div><div class="st-sub2"></div>';
+  $('wrap').appendChild(ov)}
+ ov.style.backgroundImage='url('+BGS[sc[0]]+')';
+ ov.querySelector('.st-name2').textContent=sc[1];
+ ov.querySelector('.st-sub2').textContent=sc[2];
+ ov.classList.remove('on');void ov.offsetWidth;ov.classList.add('on');
+ setTimeout(function(){fn();
+  setTimeout(function(){ov.classList.remove('on')},260)},520)}
+/* 場景回饋牌池權重 */
+var SCENE_BOOST={market:['market','alchemy','mini','codex'],
+ sect:['sectbase','sectroute','npcvisit','apprentice'],
+ realm:['zones','explore','journey','mainline'],
+ battle:['journey','explore','boss','focus2'],
+ home:['residence','rest','alchemy','cultivate']};
+
+/* --- 路線一：主線抉擇傾向（守門/傳道/求真，接既有結局） --- */
+var _pickBell6=pickBell;
+pickBell=function(v){var t=route().tend;
+ if(v==='observe')t.truth+=2;else if(v==='take')t.guard+=2;else t.teach+=1;
+ return _pickBell6(v)};
+var _mlChoice6=mlChoice;
+mlChoice=function(v){var t=route().tend,st0=S.mlStep;
+ var r=_mlChoice6(v);
+ if(S.mlStep!==st0){if(v==='sect'||v==='town')t.teach+=1;
+  else if(v==='ore')t.guard+=1;else t.truth+=1}
+ return r};
+
+/* --- 路線二：宗門決定牌池 --- */
+var _join6=joinSchool;
+joinSchool=function(id){var before=S.school;var r=_join6(id);
+ if(!before&&S.school){route().sect=S.school;
+  setTimeout(function(){flavor('拜入'+SCHOOLS[S.school]+'——從今以後，你的手牌會長得跟別人不一樣。')},400)}
+ return r};
+var SECT_CARDS={
+ sword:['試劍切磋','劍修日常，磨劍意','宗門'],
+ mountain:['負重登山','體魄修行，穩根基','宗門'],
+ alchemy:['開爐煉丹','丹修日常，煉好藥','材料'],
+ thunder:['引雷淬體','雷法修行，闖秘境','秘境'],
+ formation:['布陣推演','陣法修行，查線索','宗門'],
+ flame:['丹火鍛器','火法修行，煉法器','材料'],
+ soul:['夜探幽冥','魂修日常，探裂隙','秘境'],
+ body:['淬骨苦修','體修日常，熬筋骨','宗門'],
+ wanderer:['江湖行腳','散修日常，隨緣走','江湖']};
+
+/* --- 路線三：NPC 好感 --- */
+var _pickNpc6=pickNpc;
+pickNpc=function(kind){var i=curNpc;var r=_pickNpc6(kind);
+ if(kind==='care')route().bond=i;return r};
+
+/* --- 主線牌：門檻達成才發，選了進劇情幕抉擇 --- */
+function mlReady6(){ensureState();
+ if(S.finale!==null)return false;
+ if(S.chapter===5&&S.claimedCh[5])return true;
+ return !mlReq()}
+function mlNextHint(){ensureState();
+ if(S.finale!==null)return'主線已結局：'+FINALE[S.finale][0];
+ var req=mlReq();var g=CH_STEPS[S.chapter-1][Math.min(S.mlStep,CH_STEPS[S.chapter-1].length-1)];
+ return CH_NAMES[S.chapter-1]+'・'+g[0]+(req?'（'+req+'）':'——主線牌在手牌裡')}
+function openMainlineCard(){
+ ensureState();var c=S.chapter,st=S.mlStep;
+ var g=CH_STEPS[c-1][Math.min(st,CH_STEPS[c-1].length-1)];
+ var choices=[];
+ function done(fn){return function(){fn();setTimeout(function(){show('home');renderHome()},60)}}
+ if(c===5&&S.claimedCh[5]){
+  var rec=topTend();
+  choices=FINALE.map(function(f,i){return{label:f[2]+(i===rec?'（你一路的傾向）':''),
+   fn:done(function(){pickFinale(i)})}});
+  showStory([{bg:'sect',img:HERO.stand,title:'天門之前',name:'最後的選擇',
+   text:'顧長燈留下三聲警訊，沒人知道第四聲會喚醒什麼。<br><small>你一路的傾向：'+tendText()+'。最後選哪條，還是你說了算。</small>',
+   choices:choices}]);return}
+ if(c===1&&st===1&&!S.bell){
+  choices=[['observe','俯身觀察古鈴（求真）'],['take','把古鈴帶走（守門）'],['leave','記下位置離開（傳道）']]
+   .map(function(x){return{label:x[1],fn:done(function(){pickBell(x[0])})}});
+ }else if(c===2&&st===0){
+  choices=[{label:'山門求教（雲隱山門・銀兩3・傳道）',fn:done(function(){
+     if(S.place!=='sect'){travel('sect');flavor('先到雲隱山門，再選主線牌求教。')}else mlChoice('sect')})},
+   {label:'散修踏勘（古洞府・氣血10+・求真）',fn:done(function(){
+     if(S.place!=='cave'){travel('cave');flavor('先到古洞府，再選主線牌踏勘。')}else mlChoice('wanderer')})}];
+ }else if(c>=3&&st===0){
+  choices=[{label:'向山門請教（銀兩3・傳道）',fn:done(function(){
+     if(S.place!=='sect'){travel('sect');flavor('先到雲隱山門，再選主線牌請教。')}else mlChoice('sect')})},
+   {label:'去霧竹林問路（求真）',fn:done(function(){
+     if(S.place!=='forest'){travel('forest');flavor('先到霧竹林，再選主線牌問路。')}else mlChoice('forest')})}];
+ }else if(c>=2&&st===2){
+  var cost=c===5?6:4,ore=c===5?2:1;
+  choices=[{label:'青溪鎮整備（銀兩'+cost+'・傳道）',fn:done(function(){
+     if(S.place!=='town'){travel('town');flavor('先回青溪鎮，再選主線牌整備。')}else mlChoice('town')})},
+   {label:'交青紋礦整備（x'+ore+'・守門）',fn:done(function(){mlChoice('ore')})}];
+ }else{
+  var last=st===CH_STEPS[c-1].length-1;
+  choices=[{label:last?'領取本章憑證':'推進主線',fn:done(function(){advanceMainline()})}];
+ }
+ choices.push({label:'先不處理，去做別的',fn:function(){show('home');renderHome()}});
+ showStory([{bg:c===1?'market':'realm',img:HERO.stand,title:g[0],
+  name:CH_NAMES[c-1]+'（'+(st+1)+'/'+CH_STEPS[c-1].length+'）',
+  text:g[1]+'<br><small>下一步：'+g[2]+'　傾向：'+tendText()+'</small>',
+  choices:choices}]);
+}
+
+/* --- 六牌牌池 --- */
+function recommended6(){
+ if(!S.sensed)return'sense';
+ if(S.exp>=RTH[S.realm]&&S.realm<5)return'break';
+ if(S.hp<S.maxhp*0.35)return'heal';
+ if(!S.school&&S.realm>=1)return'apprentice';
+ return'journey'}
+function pool6(){
+ var rec=recommended6(),pool=[],r=route();
+ function add(id,img,name,fx,cost,fn,opts){opts=opts||{};
+  pool.push({id:id,img:img,name:name,fx:fx,cost:cost,fn:fn,rare:!!opts.rare,
+   tag:opts.tag||(id===rec?'推薦':''),rec:id===rec,pri:opts.pri||0,force:!!opts.force})}
+ if(!S.sensed)add('sense',ITEMS.gourd,'感氣入門','靜坐感氣，學青雲訣','3日',function(){cultivate()},{pri:9});
+ else if(S.exp>=RTH[S.realm]&&S.realm<5)
+  add('break',ITEMS.talisman,'突破'+REALMS[S.realm+1],'修為已滿，迎劫破境','天劫',function(){cultivate()},{rare:true,tag:'破境',pri:9});
+ else add('cultivate',ITEMS.gourd,'閉關修煉','修為精進，靈力回滿','數日',function(){cultivate()},{pri:S.place==='cave'?4:2});
+ if(mlReady6())add('mainline',ITEMS.talisman,'主線推進',CH_STEPS[S.chapter-1][Math.min(S.mlStep,CH_STEPS[S.chapter-1].length-1)][0]+'・抉擇影響結局','特殊',openMainlineCard,{rare:true,tag:'主線',pri:10,force:true});
+ if(S.hp<S.maxhp*0.35)add('heal',ITEMS.pill,'療傷休養','氣血偏低，先養好再闖','居所',function(){openResidence()},{pri:8});
+ else if(S.hp<S.maxhp*0.85)add('rest',ITEMS.pill,'調息休整','氣血+8，靈力回滿','1日',function(){rest()},{pri:1});
+ if(!S.school&&S.realm>=1)add('apprentice',ITEMS.book,'拜師學藝','選宗門，決定你的牌池','雲隱山門',function(){
+   if(S.place==='sect')openSkills();else travel('sect')},{pri:7,force:true});
+ /* 宗門路線牌 */
+ if(S.school&&SECT_CARDS[S.school]){var sc=SECT_CARDS[S.school];
+  add('sectroute',ITEMS.book,sc[0],sc[1]+'（'+SCHOOLS[S.school]+'）',sc[2],function(){
+   if(S.school==='alchemy'||S.school==='flame'){BAG_TAB='craft';openBag()}
+   else if(S.school==='thunder'||S.school==='soul')openZones();
+   else if(S.school==='wanderer')explore();
+   else openSectBase()},{pri:6,tag:'宗門'})}
+ /* NPC 好感牌 */
+ if(S.school){var mine=NPCS.map(function(n,i){return[n,i]}).filter(function(x){return NPC_SECT[x[1]]===S.school});
+  var undone=mine.filter(function(x){return!S.npcDone[x[1]]})[0];
+  if(undone)add('npcvisit',ITEMS.book,undone[0].peer+'來訪','同門找你，陪他走一段','好感',function(){openNpc(undone[1])},{pri:6,tag:'同門'});
+  else if(r.bond!==null&&r.bond!==undefined&&NPCS[r.bond])
+   add('npcbond',ITEMS.book,'與'+NPCS[r.bond].peer+'論道','知己相邀，聊聊修行','好感'+((S.aff&&S.aff[r.bond])||0),function(){openPeople()},{pri:4,tag:'知己'})}
+ add('journey',ITEMS.sword,'三十天歷練','自動滾動，大事跳窗','30日',function(){openJourney()},{pri:S.place==='forest'?5:3});
+ add('explore',ITEMS.herb,'探索機緣','奇遇、材料、妖獸','1日',function(){explore()},{pri:3});
+ /* 探索方向路線牌：選了之後歷練方向跟著走 */
+ var focusName={clue:'追查線索',resource:'搜尋靈材',hunt:'搜尋妖獸'};
+ if(!r.focus)add('focus',ITEMS.gourd,'定探索方向','採藥/尋寶/獵妖，影響歷練','路線',function(){
+   var order=['resource','clue','hunt'];r.focus=order[Math.floor(Math.random()*3)];
+   flavor('探索方向已定：<b>'+focusName[r.focus]+'</b>。之後歷練自動照這個方向走，牌池也會偏向這條路。');renderHome()},{pri:2,tag:'路線'});
+ else add('focus2',ITEMS.gourd,focusName[r.focus]+'之路','你的探索路線，歷練照此走','路線',function(){
+   var order=['resource','clue','hunt'];r.focus=order[(order.indexOf(r.focus)+1)%3];
+   flavor('探索方向改為：<b>'+focusName[r.focus]+'</b>。');renderHome()},{pri:r.focus==='resource'?4:3,tag:'路線'});
+ add('alchemy',ITEMS.pill,'煉丹製器','丹藥法寶，坊市工坊','材料',function(){BAG_TAB='craft';openBag()},{pri:S.place==='town'||S.school==='alchemy'?5:1});
+ add('market',ITEMS.stone,'坊市藥棚','買丹藥材料看大集','銀兩',function(){BAG_TAB='shop';openBag()},{pri:S.place==='town'?4:1});
+ if(S.realm>=1)add('zones',ITEMS.chest,'秘境狩獵','解鎖秘境，挑戰妖王','2日入境',function(){openZones()},{rare:S.realm>=2,tag:S.realm>=2?'奇':'',pri:2});
+ if(S.realm>=2)add('boss',ITEMS.sword,'挑戰妖王','妖王鎮守，量力而行','戰鬥',function(){challengeBoss()},{pri:2,tag:'險'});
+ add('residence',ITEMS.gourd,'居所休養','養傷、升級居所','居所',function(){openResidence()},{pri:1});
+ if(S.school&&S.school!=='wanderer')add('sectbase',ITEMS.book,'宗門駐地','設施、師門任務','宗門',function(){openSectBase()},{pri:S.place==='sect'?5:2});
+ add('mini',ITEMS.chest,'小遊戲','火候、煉器、心魔辨識','每日',function(){openMiniMenu()},{pri:1});
+ add('codex',ITEMS.book,'成就圖鑑','成就、法寶圖鑑','—',function(){BAG_TAB='codex';openBag()},{pri:0});
+ /* 地點牌：移動也藏進牌裡 */
+ Object.keys(PLACE2).forEach(function(p){if(p===S.place)return;
+  add('travel-'+p,ITEMS.gourd,'前往'+PLACE2[p][0],PLACE2[p][1]?PLACE2[p][1]+'日路程':'就在鎮上','移動',function(){travel(p)},{pri:2,tag:'移動'})});
+ return pool}
+function deal6(){
+ var pool=pool6();
+ var forced=pool.filter(function(c){return c.force||c.rec});
+ var boost=(route().lastScene&&SCENE_BOOST[route().lastScene.bg])||[];
+ pool.forEach(function(c){if(boost.indexOf(c.id)>=0)c.pri+=2.5});
+ var rest=pool.filter(function(c){return forced.indexOf(c)<0});
+ rest.sort(function(a,b){return(b.pri+Math.random()*3)-(a.pri+Math.random()*3)});
+ var cards=forced.concat(rest).slice(0,6);
+ /* 推薦排第一、主線第二，其餘照優先序 */
+ cards.sort(function(a,b){return (b.rec?2:b.id==='mainline'?1:0)-(a.rec?2:a.id==='mainline'?1:0)});
+ return cards}
+function render6(){
+ var hand=$('hand');if(!hand)return;
+ var title=$('hand-title');
+ if(title)title.innerHTML='<span>✦ 選一張牌，接著走</span><span id="hand-hint"></span>';
+ var rl=$('route-line');
+ if(!rl){rl=document.createElement('div');rl.id='route-line';
+  var wrap=$('hand-wrap');if(wrap)wrap.insertBefore(rl,hand)}
+ var ls=route().lastScene,sceneEl=$('home-scene');
+ if(ls&&sceneEl){sceneEl.style.backgroundImage='url('+BGS[ls.bg]+')';
+  var hp=$('hs-place');if(hp)hp.textContent=ls.name+'（上一張牌帶你到的地方）'}
+ rl.innerHTML=mlNextHint()+'<br>路線傾向 <b>'+tendText()+'</b>'+(S.school?'・'+SCHOOLS[S.school]:'');
+ var cards=deal6();hand.innerHTML='';
+ cards.forEach(function(c,i){
+  var b=document.createElement('button');
+  b.className='hcard deal'+(c.rare?' rare':'')+(c.rec?' rec':'');
+  b.style.animationDelay=(i*0.06)+'s';b.dataset.card=c.id;
+  b.innerHTML=(c.tag?'<span class="htag'+(c.rare?' gold':'')+'">'+c.tag+'</span>'
+    :'<span class="htag blue" style="visibility:hidden">.</span>')
+   +'<img src="'+c.img+'"><div class="hn">'+c.name+'</div>'
+   +'<div class="hf">'+c.fx+'</div><div class="hc">'+c.cost+'</div>';
+  b.onclick=function(){if(b.classList.contains('fly'))return;
+   b.classList.add('fly');try{sfx('coin')}catch(e){}
+   setTimeout(function(){sceneTrans(c,function(){try{c.fn()}catch(e){}});
+    setTimeout(function(){if($('scr-home').classList.contains('on'))render6()},950)},230)};
+  hand.appendChild(b)});
+}
+/* 歷練方向跟著路線走 */
+var _openJourney6=openJourney;
+openJourney=function(){var r=_openJourney6.apply(this,arguments);
+ var f=route().focus;
+ if(r!==false&&f&&typeof J!=='undefined'&&J&&!J.focus){
+  setTimeout(function(){if(J&&!J.focus)pickDirection(f)},80)}
+ return r};
+/* 人物頁顯示傾向 */
+var _openPeople6=openPeople;
+openPeople=function(){var r=_openPeople6.apply(this,arguments);
+ var box=$('ml-box');
+ if(box)box.innerHTML+='<br><small>路線傾向：'+tendText()+'（主線抉擇累積，影響最後結局推薦）</small>';
+ return r};
+var _renderHome6=window.renderHome;
+window.renderHome=function(){var r=_renderHome6.apply(this,arguments);
+ try{render6()}catch(e){}return r};
+try{render6()}catch(e){}
+window.__sixHand={deal6:deal6,pool6:pool6,render6:render6,mlReady6:mlReady6,
+ openMainlineCard:openMainlineCard,tendText:tendText,route:route};
+})();
+</script>
