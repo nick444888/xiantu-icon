@@ -4384,3 +4384,75 @@ setTimeout(()=>{if((!S.talents||!S.talents.length)&&st().opening!==S.reinc){
  st().opening=S.reinc;st().notified='1-0';showStory(openingScenes())}},400);
 })();
 </script>
+
+<script>
+/* 借鏡修仙人生模擬器直覺設計（2026-12-17）：進度軌/接著走/結算/天賦標籤，只學手法不抄內容 */
+(function(){
+const css=document.createElement('style');css.textContent=
+'#stage-track{display:flex;gap:2px;margin:8px 10px 0}'+
+'#stage-track span{flex:1;text-align:center;font-size:12px;font-weight:900;padding:5px 0;border:2px solid #211F16;border-radius:4px;background:rgba(237,224,201,.75);color:#80634D}'+
+'#stage-track span.done{background:#626F55;color:#EDE0C9}'+
+'#stage-track span.now{background:#943F2D;color:#fff;box-shadow:0 0 0 2px #E5C99F inset}'+
+'#next-step{display:block;width:calc(100% - 20px);margin:8px 10px 0;padding:15px;font-size:19px;font-weight:900;border:3px solid #211F16;border-radius:8px;background:#943F2D;color:#fff;cursor:pointer;box-shadow:3px 3px 0 rgba(33,31,22,.4)}'+
+'#next-step small{display:block;font-size:13px;font-weight:700;opacity:.92;margin-top:2px}'+
+'.talent-tag{display:inline-block;font-size:12px;font-weight:900;padding:1px 8px;border-radius:99px;border:2px solid #211F16;margin-left:6px;vertical-align:2px}';
+document.head.appendChild(css);
+const STAGES=['凡人','感氣','煉氣','築基','金丹','元嬰','化神'];
+function stageIdx(){try{if(!S.sensed)return S.realm>0?2:0;return Math.min(6,S.realm+1)}catch(e){return 0}}
+function ensureUI(){
+ const home=document.getElementById('scr-home');if(!home||document.getElementById('stage-track'))return;
+ const track=document.createElement('div');track.id='stage-track';
+ track.innerHTML=STAGES.map(n=>'<span>'+n+'</span>').join('');
+ const top=home.querySelector('.cute-top');
+ if(top&&top.nextSibling)home.insertBefore(track,top.nextSibling);else home.prepend(track);
+ const btn=document.createElement('button');btn.id='next-step';btn.onclick=goNext;
+ track.after(btn);
+}
+function nextInfo(){
+ try{
+  if(!S.sensed)return['▶ 接著走：感氣入門','先感氣 3 日，學會青雲訣，踏上仙途',()=>cultivate()];
+  const th=(typeof RTH!=='undefined')?RTH[S.realm]:Infinity;
+  if(S.exp>=th&&S.realm<5)return['▶ 接著走：突破'+REALMS[S.realm+1],'修為已滿，突破後壽元與實力大增',()=>cultivate()];
+  if(S.hp<S.maxhp*0.35)return['▶ 接著走：先療傷休養','氣血偏低，別硬闖，休養回滿再出門',()=>{if(typeof openResidence==='function')openResidence();else cultivate()}];
+  if(!S.school&&S.realm>=1)return['▶ 接著走：去雲隱山門拜師','拜師才能學本門功法（散修免費）',()=>{if(typeof travel==='function')travel('sect')}];
+  return['▶ 接著走：三十天歷練','自動滾動攢材料，大事才停下來選',()=>openJourney()];
+ }catch(e){return['▶ 接著走','',()=>{}]}
+}
+function goNext(){const n=nextInfo();n[2]();setTimeout(refresh,350)}
+function refresh(){
+ ensureUI();
+ const idx=stageIdx();
+ document.querySelectorAll('#stage-track span').forEach((el,i)=>{
+  el.className=i<idx?'done':(i===idx?'now':'')});
+ const btn=document.getElementById('next-step');
+ if(btn){const n=nextInfo();btn.innerHTML=n[0]+'<small>'+n[1]+'</small>'}
+}
+const _rh=window.renderHome;
+if(typeof _rh==='function'){window.renderHome=function(){const r=_rh.apply(this,arguments);refresh();return r}}
+/* 結算借鏡：止步點＋稱號＋萬人對照（數字為氛圍呈現，不改數值） */
+const _rd=window.renderDeath;
+if(typeof _rd==='function'){window.renderDeath=function(){const r=_rd.apply(this,arguments);
+ try{
+  const rows=document.getElementById('death-rows');if(!rows||document.getElementById('death-extra'))return r;
+  const realm=S.dead?S.dead.realm:S.realm;
+  const titles=['初入輪回','踏上仙途','煉氣修士','築基真人','金丹老祖','元嬰真君','化神大能'];
+  const per10k=[10000,6000,2500,700,150,30,5][Math.min(6,realm+(S.sensed?1:0))]||5;
+  const div=document.createElement('div');div.id='death-extra';
+  div.innerHTML='<div class="row"><span>止步</span><b>'+REALMS[realm]+'・享年'+(S.dead?S.dead.age:ageNow())+'歲</b></div>'
+   +'<div class="row"><span>本世稱號</span><b>「'+titles[Math.min(6,realm+(S.sensed?1:0))]+'」</b></div>'
+   +'<div class="row"><span>同年對照</span><b>百萬同年修士中，走到這一步者約 '+per10k.toLocaleString()+' 人</b></div>';
+  rows.appendChild(div);
+ }catch(e){}
+ return r}}
+/* 天賦卡利弊標籤：依稀有度給直覺標籤 */
+const _df=window.drawFate;
+if(typeof _df==='function'){window.drawFate=function(){const r=_df.apply(this,arguments);
+ setTimeout(()=>{document.querySelectorAll('#fate-list .card,#scr-fate .card').forEach(c=>{
+  if(c.querySelector('.talent-tag'))return;
+  const t=c.textContent;let tag='',bg='';
+  if(/傳說|史詩/.test(t)){tag='奇';bg='#B29558'}else if(/稀有/.test(t)){tag='好';bg='#626F55'}else{tag='常';bg='#EDE0C9'}
+  const b=c.querySelector('b');if(b){const sp=document.createElement('span');sp.className='talent-tag';sp.style.background=bg;sp.style.color=bg==='#EDE0C9'?'#514638':'#fff';sp.textContent=tag;b.appendChild(sp)}
+ })},60);return r}}
+setTimeout(refresh,600);
+})();
+</script>
