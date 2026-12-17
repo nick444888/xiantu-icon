@@ -709,4 +709,176 @@ $('e-choices').innerHTML=e.c.map((c,i)=>'<button class="btn" onclick="pickEvent(
 $('e-hero').src=heroImg();$('e-top').textContent='第'+S.day+'日　沈無塵　'+REALMS[S.realm];$('e-act').textContent='氣血 '+S.hp+'/'+S.maxhp;
 show('event')};
 musicInit();paintMusic();drawFate();
+
+/* ===== 2026-12-17 修復層：主線門檻/功法鎖定/宗門/存檔/法寶（數值照本體） ===== */
+const SKILL_META={"青雲訣": {"group": "neutral", "minRealm": 0, "place": "any", "days": 0}, "霧影步": {"group": "neutral", "minRealm": 1, "place": "any", "days": 0}, "流雲斬": {"group": "sword", "minRealm": 1, "place": "sect", "days": 2}, "三疊劍": {"group": "sword", "minRealm": 1, "place": "sect", "days": 3}, "破嶽劍芒": {"group": "sword", "minRealm": 2, "place": "sect", "days": 4}, "驚雷一式": {"group": "sword", "minRealm": 3, "place": "sect", "days": 5}, "磐石護身": {"group": "mountain", "minRealm": 1, "place": "sect", "days": 2}, "崩山反震": {"group": "mountain", "minRealm": 1, "place": "sect", "days": 3}, "鎮岳崩掌": {"group": "mountain", "minRealm": 2, "place": "sect", "days": 4}, "金剛養息": {"group": "mountain", "minRealm": 3, "place": "sect", "days": 5}, "青蘿毒霧": {"group": "alchemy", "minRealm": 1, "place": "sect", "days": 2}, "卸勁藥煙": {"group": "alchemy", "minRealm": 1, "place": "sect", "days": 3}, "回春真氣": {"group": "alchemy", "minRealm": 2, "place": "sect", "days": 4}, "養元歸息": {"group": "alchemy", "minRealm": 3, "place": "sect", "days": 5}, "斷石刀": {"group": "wanderer", "minRealm": 1, "place": "forest", "days": 2}, "遊身步": {"group": "wanderer", "minRealm": 1, "place": "town", "days": 2}, "吐納療傷": {"group": "wanderer", "minRealm": 2, "place": "forest", "days": 3}, "封脈指": {"group": "wanderer", "minRealm": 2, "place": "cave", "days": 4}, "引流歸息": {"group": "wanderer", "minRealm": 3, "place": "cave", "days": 5}, "掌心雷": {"group": "thunder", "minRealm": 1, "place": "sect", "days": 2}, "霹靂三連": {"group": "thunder", "minRealm": 1, "place": "sect", "days": 3}, "震雷鎖脈": {"group": "thunder", "minRealm": 2, "place": "sect", "days": 4}, "天雷穿雲": {"group": "thunder", "minRealm": 3, "place": "sect", "days": 5}, "兩儀護陣": {"group": "formation", "minRealm": 1, "place": "sect", "days": 2}, "困元符": {"group": "formation", "minRealm": 1, "place": "sect", "days": 3}, "星盤聚勢": {"group": "formation", "minRealm": 2, "place": "sect", "days": 4}, "破陣指": {"group": "formation", "minRealm": 3, "place": "sect", "days": 5}, "離火印": {"group": "flame", "minRealm": 1, "place": "sect", "days": 2}, "烈陽掌": {"group": "flame", "minRealm": 1, "place": "sect", "days": 3}, "血焰回生": {"group": "flame", "minRealm": 2, "place": "sect", "days": 4}, "焚天墜": {"group": "flame", "minRealm": 3, "place": "sect", "days": 5}, "幽冥引魂": {"group": "soul", "minRealm": 1, "place": "sect", "days": 2}, "幽影護識": {"group": "soul", "minRealm": 1, "place": "sect", "days": 3}, "拘魂鎖": {"group": "soul", "minRealm": 2, "place": "sect", "days": 4}, "招魂幡·役魂": {"group": "soul", "minRealm": 2, "place": "sect", "days": 5}, "淬骨護體": {"group": "body", "minRealm": 1, "place": "sect", "days": 2}, "崩嶽拳": {"group": "body", "minRealm": 1, "place": "sect", "days": 3}, "金身反震": {"group": "body", "minRealm": 2, "place": "sect", "days": 4}, "血髓歸元": {"group": "body", "minRealm": 3, "place": "sect", "days": 5}};
+SKILLS.forEach(k=>Object.assign(k,SKILL_META[k.name]||{}));
+const SCHOOL_FEE={sword:4,mountain:4,alchemy:4,wanderer:0,thunder:4,formation:4,flame:4,soul:4,body:4};
+const SCHOOL_PLACE={wanderer:'town'};
+const SECT_QUESTS={sword:['劍坪基本功','替劍廬補一塊青紋礦','第一式劍訣','流雲斬','ore'],mountain:['負重山道巡練','替石壁找塊青紋礦','學會護身訣','磐石護身','ore'],alchemy:['照看百草田','送一株山間藥草','辨識丹術心法','青蘿毒霧','herb'],thunder:['雷場練閃步','修補引雷石料','掌心雷入門','掌心雷','ore'],formation:['試走棋陣台','補一塊陣盤青紋礦','兩儀護陣','兩儀護陣','ore'],flame:['火工坊練掌','替傷者準備一株草藥','離火印基礎','離火印','herb'],soul:['引魂壇辨識符印','交出修補魂幡的青紋礦','修習幽冥引魂','幽冥引魂','ore'],body:['負重武場築基','交出淬骨池青紋礦','學會淬骨護體','淬骨護體','ore']};
+const RANKS=[['外門弟子',0,1],['內門弟子',9,1],['親傳弟子',22,2]];
+function ensureState(){if(S.school===undefined)S.school=null;S.contrib=S.contrib||0;S.sectQuests=S.sectQuests||{};
+S.chapter=S.chapter||1;if(S.mlStep===undefined)S.mlStep=S.ml||0;S.claimedCh=S.claimedCh||{};
+if(typeof S.finale!=='number')S.finale=null;S.artifacts=S.artifacts||[];if(S.equipped===undefined)S.equipped=null;
+S.loadout=(S.loadout||S.learned.slice(0,4)).filter(n=>S.learned.includes(n));}
+const _resetLife=resetLife;resetLife=function(){_resetLife();ensureState()};
+ensureState();
+/* --- 主線：照本體章節門檻逐節推進，結局需第五章完成（化神） --- */
+const CH_NAMES=['第一章：凡人問仙','第二章：封塵石函','第三章：守名之陣','第四章：門前殘影','第五章：最後分念'];
+const CH_STEPS=[
+[['茶棚異聞','青溪鎮茶棚流傳著一則異聞：山中曾響起三聲古鈴，有人循聲入林，此後再也沒有回來。','去看看鈴聲究竟從何而來。'],
+['無舌之鈴','你在路邊發現斑駁銅鈴。它沒有鈴舌，卻似乎能在無風時響起。','追查鈴聲背後只有去路的足跡。'],
+['追尋腳印','茶棚傳聞與霧竹林的泥痕，都指向一塊被青苔覆住的古碑。','研讀古碑，或尋找合法公開拓本。'],
+['引氣古碑','碑文上殘存著一句話：「不可讓他們知道，你已經聽見。」','先完成感氣，再修到煉氣境。'],
+['踏入煉氣','你終於以真正的修為跨過凡人之限。舊碑上被抹去的字在識海裡顯現：「往古洞府尋封塵石函。」','領取原有問仙印記，留下這段發現。'],
+['問仙印記','問仙印記背面的古紋竟與古鈴相近；紋路中央，只有極小的一個字——「顧」。','第二章：古洞府裡的封塵石函，究竟藏著什麼？']],
+[['入門道路','問仙印記指向古洞府。山門求教（雲隱山門，銀兩3）或散修踏勘（古洞府，氣血至少10）二選一。','選一條路查清封陣資訊。'],
+['封塵石函','石函就在古洞府深處，封條旁寫著「別亂拆」。','在古洞府付銀兩1補給，花五日核對封印。'],
+['護脈準備','封陣回聲會傷神識，先做護脈準備：青溪鎮整備銀兩4，或交一塊青紋礦。','準備好再碰封陣。'],
+['封陣試煉','修護封陣：銀兩3或青紋礦一塊，實際支付資源完成修護。','完成試煉，領第二章憑證。'],
+['初入仙門','石函殘音未說完那句疑問。','領取問道憑證與銀兩4，進入第三章。']],
+[['金丹線索','石函底部出現了一個名字。向山門請教（銀兩3）或去霧竹林找人問路。','先問到守名之陣的線索。'],
+['守名之陣','古洞府深處有一座被人遺忘的石陣，刻痕相隔多年卻重複。','到古洞府調查石陣。'],
+['結丹準備','青溪鎮準備銀兩4，或在古洞府以青紋礦做護身石牌。','準備完成，修到金丹再領憑證。'],
+['結丹之路','石陣記錄的是亡者，還是一個不願被遺忘的願望？','境界達金丹後領取第三章憑證。']],
+[['元嬰線索','守名之陣留下一句未說完的警告。查山門古冊（銀兩3）或去霧竹林調查。','先取得元嬰線索。'],
+['門前殘影','凝神石痕顯示：某位修士主動毀去法寶、散去多年修為。','到古洞府調查凝神石痕。'],
+['護脈整備','青溪鎮匠人整備銀兩4，或在古洞府以青紋礦修復陣紋。','整備完成，修到元嬰再領憑證。'],
+['塑嬰之路','那道模糊的警告，到底來自何人？','境界達元嬰後領取第四章憑證。']],
+[['化神線索','門前殘影留下了未能說完的話。山門公藏閱覽銀兩3，或去霧竹林查線索。','先查到化神線索。'],
+['最後分念','分念碑紋在古洞府：「不要我想起那答案，它就會察覺我。」','到古洞府查分念碑紋。'],
+['護念整備','青溪匠人護念整備銀兩6，或交兩塊青紋礦維護護念陣。','整備完成，修到化神。'],
+['天門之前','顧長燈留下三聲警訊，沒人知道第四聲會喚醒什麼。','境界達化神後，完成第五章並做出最後選擇。']]];
+function mlReq(){const c=S.chapter,st=S.mlStep;
+if(c===1){if(st===3&&!S.sensed)return'尚未感氣：先去修行感氣入門。';if(st===4&&S.realm<1)return'尚未踏入煉氣：閉關累積修為突破後再來。';}
+if(c===2){if(st===1&&S.place!=='cave')return'石函在古洞府，先移動到古洞府。';if(st===1&&S.silver<1)return'重訪古洞府需銀兩1補給。';}
+if(c>=3&&st===1&&S.place!=='cave')return'要到古洞府才能調查。';
+const claimRealm={3:3,4:4,5:5}[c];
+if(claimRealm&&st===CH_STEPS[c-1].length-1&&S.realm<claimRealm)return'境界不足：需達'+REALMS[claimRealm]+'才能領取本章憑證（目前'+REALMS[S.realm]+'）。';
+return null}
+function mlButtons(){const c=S.chapter,st=S.mlStep;const req=mlReq();
+if(S.finale!==null)return'';
+if(c===5&&S.claimedCh[5])return FINALE.map((f,i)=>'<button class="btn" onclick="pickFinale('+i+')">'+f[2]+'</button>').join('');
+if(req)return'<button class="btn" disabled>'+req+'</button>';
+if(c===1&&st===1&&!S.bell)return[['observe','俯身觀察古鈴'],['take','把古鈴帶走'],['leave','記下位置離開']].map(x=>'<button class="btn" onclick="pickBell(\''+x[0]+'\')">'+x[1]+'</button>').join('');
+if(c===2&&st===0)return'<button class="btn" onclick="mlChoice(\'sect\')">山門求教（雲隱山門・銀兩3）</button><button class="btn" onclick="mlChoice(\'wanderer\')">散修踏勘（古洞府・氣血10+）</button>';
+if(c>=3&&st===0)return'<button class="btn" onclick="mlChoice(\'sect\')">向山門請教（銀兩3）</button><button class="btn" onclick="mlChoice(\'forest\')">去霧竹林問路</button>';
+if(c>=2&&st===2)return'<button class="btn" onclick="mlChoice(\'town\')">青溪鎮整備（銀兩'+(c===5?6:4)+'）</button><button class="btn" onclick="mlChoice(\'ore\')">交青紋礦整備</button>';
+const last=st===CH_STEPS[c-1].length-1;
+return'<button class="btn" onclick="advanceMainline()">'+(last?'領取本章憑證':'推進主線')+'</button>'}
+renderMainline=function(){ensureState();const box=$('ml-box'),btns=$('ml-btns');
+if(S.finale!==null){const f=FINALE[S.finale];
+box.innerHTML='<img src="'+ENDINGS[S.finale]+'" style="width:100%;border:2px solid #211F16;border-radius:4px;margin-bottom:8px"><b>主線結局・'+f[0]+'：'+f[1]+'</b><br>'+f[3]+'<br><small>五章走完的選擇，會跟著你輪迴。</small>';btns.innerHTML='';return}
+if(S.chapter===5&&S.claimedCh[5]){box.innerHTML='<b>主線・第五章：最後分念（已完成）</b><br>你已循著青銅鈴、封塵石函與守名之陣走到最後。顧長燈留下三聲警訊，卻沒人知道第四聲會喚醒什麼。<br><small>最後的選擇，由你自己下。</small>';btns.innerHTML=mlButtons();return}
+const steps=CH_STEPS[S.chapter-1],g=steps[Math.min(S.mlStep,steps.length-1)];
+box.innerHTML='<b>主線・'+CH_NAMES[S.chapter-1]+'（'+(S.mlStep+1)+' / '+steps.length+'）</b><br><b>'+g[0]+'</b><br>'+g[1]+'<br><small>下一步：'+g[2]+'</small>';
+btns.innerHTML=mlButtons()};
+function mlFail(t){$('ml-box').innerHTML+='<br><small style="color:#943F2D">'+t+'</small>'}
+pickBell=function(v){S.bell=v;S.mlStep++;S.day+=1;renderMainline()};
+function mlChoice(v){const c=S.chapter;
+if(c===2&&S.mlStep===0){if(v==='sect'){if(S.place!=='sect')return mlFail('請先移動到雲隱山門。');if(S.silver<3)return mlFail('山門求教需銀兩3。');S.silver-=3;S.day+=2}
+else{if(S.place!=='cave')return mlFail('散修踏勘須到古洞府。');if(S.hp<10)return mlFail('氣血至少10才能踏勘。');S.hp-=2;S.day+=4}S.mlStep++;renderMainline();return}
+if(c>=3&&S.mlStep===0){if(v==='sect'){if(S.place!=='sect')return mlFail('請先移動到雲隱山門。');if(S.silver<3)return mlFail('向山門請教需銀兩3。');S.silver-=3;S.day+=2}
+else{if(S.place!=='forest')return mlFail('請先移動到霧竹林。');S.day+=2}S.mlStep++;renderMainline();return}
+if(c>=2&&S.mlStep===2){const cost=c===5?6:4,oreNeed=c===5?2:1;
+if(v==='town'){if(S.place!=='town')return mlFail('整備要回青溪鎮。');if(S.silver<cost)return mlFail('整備需銀兩'+cost+'。');S.silver-=cost;S.day+=2}
+else{if((S.bag['青紋礦']||0)<oreNeed)return mlFail('需要青紋礦x'+oreNeed+'。');S.bag['青紋礦']-=oreNeed;S.day+=2}S.mlStep++;renderMainline();return}}
+advanceMainline=function(){ensureState();const req=mlReq();if(req){renderMainline();return}
+const c=S.chapter,steps=CH_STEPS[c-1];
+if(c===1&&S.mlStep===1&&!S.bell){renderMainline();return}
+if(c===2&&S.mlStep===0){renderMainline();return}
+if(c>=3&&S.mlStep===0){renderMainline();return}
+if(c>=2&&S.mlStep===2){renderMainline();return}
+if(S.mlStep<steps.length-1){S.mlStep++;S.day+=1;if(c===1&&S.mlStep===3)S.insight+=1;
+if(c===2&&S.mlStep===2){S.silver-=1;S.day+=4}
+if(c===2&&S.mlStep===4){if(S.silver>=3)S.silver-=3;else if((S.bag['青紋礦']||0)>=1)S.bag['青紋礦']--;else{S.mlStep--;renderMainline();mlFail('修護封陣需銀兩3或青紋礦一塊。');return}S.insight+=1}
+renderMainline();return}
+/* 領取本章憑證 */
+S.claimedCh[c]=true;
+if(c===1)S.silver+=5;if(c===2)S.silver+=4;
+if(c<5){S.chapter++;S.mlStep=0}else{S.mlStep=steps.length-1}
+renderMainline()};
+pickFinale=function(i){ensureState();if(!(S.chapter===5&&S.claimedCh[5])){renderMainline();return}S.finale=i;renderMainline()};
+/* --- 宗門加入/任務/晉升（照 sect-progression） --- */
+function rankName(){let r=RANKS[0][0];RANKS.forEach(x=>{if(S.contrib>=x[1]&&S.realm>=x[2])r=x[0]});return r}
+function joinSchool(id){ensureState();const fee=SCHOOL_FEE[id],place=SCHOOL_PLACE[id]||'sect';
+if(S.school){$('sk-info').textContent='這一世已選擇修行身分，不能重複拜師。';return}
+if(!S.sensed||S.realm<1){$('sk-info').textContent='請先感氣並突破到煉氣，才能拜師。';return}
+if(S.place!==place){$('sk-info').textContent='請先前往'+PLACE2[place][0]+'再拜入'+SCHOOLS[id]+'。';return}
+if(S.silver<fee){$('sk-info').textContent='銀兩不足，入門還差'+(fee-S.silver)+'銀。';return}
+S.silver-=fee;S.day+=2;S.school=id;openSkills()}
+function sectQuest(i){ensureState();const q=SECT_QUESTS[S.school];if(!q||S.sectQuests[i])return;
+const rewards=[9,13,17];
+if(i===1){const item=q[4]==='herb'?'山間藥草':'青紋礦';if((S.bag[item]||0)<1){$('sk-info').textContent='要真正帶回一株/塊'+item+'交給師父。';return}S.bag[item]--}
+if(i===2&&!S.learned.includes(q[3])){$('sk-info').textContent='先學會本門入門功法「'+q[3]+'」再覆命。';return}
+if(i===0)S.day+=2;
+S.sectQuests[i]=true;S.contrib+=rewards[i];openSkills()}
+/* --- 功法閣：已學/未學鎖定、學習條件照本體 --- */
+function skillLock(k){if(S.learned.includes(k.name))return null;
+if(k.group==='neutral')return'入門功法，非販售傳授（青雲訣感氣習得）';
+if(!S.school)return'尚未拜師：先感氣、突破煉氣，再選修行身分';
+if(S.school!==k.group)return'非本門功法（你是'+SCHOOLS[S.school]+'）';
+if(S.realm<(k.minRealm||0))return'境界不足，需'+REALMS[k.minRealm];
+const place=k.place||'sect';
+if(S.place!==place)return'須到'+PLACE2[place][0]+'修習';
+if(S.silver<k.cost)return'銀兩不足，需'+k.cost;
+return null}
+openSkills=function(){ensureState();
+const head=S.school?('身分：'+SCHOOLS[S.school]+'・'+rankName()+'　貢獻 '+S.contrib):'身分：未拜師（感氣+煉氣後可選）';
+$('sk-info').innerHTML=head+'<br>銀兩 '+S.silver+'　境界 '+REALMS[S.realm]+'　已學 '+S.learned.length+' / '+SKILLS.length+' 招　戰鬥配置 '+S.loadout.length+' / 4';
+let html='';
+if(!S.school){html+='<div class="sec" style="margin:8px 0 4px">選擇修行身分（入門費銀兩4，散修免費）</div>'
++Object.keys(SCHOOL_FEE).map(id=>'<button class="btn" style="margin:3px;padding:9px 12px" onclick="joinSchool(\''+id+'\')">'+SCHOOLS[id]+'</button>').join('')}
+else if(SECT_QUESTS[S.school]){const q=SECT_QUESTS[S.school];
+html+='<div class="sec" style="margin:8px 0 4px">師門任務（貢獻晉升：內門9／親傳22+築基）</div>'
++[0,1,2].map(i=>'<button class="card" style="margin-top:6px;padding:10px" '+(S.sectQuests[i]?'disabled':'')+' onclick="sectQuest('+i+')"><b style="font-size:15px;margin:0">'+q[i]+(S.sectQuests[i]?' ✓':'')+'</b><small>貢獻 +'+[9,13,17][i]+'</small></button>').join('')}
+html+='<div class="sec" style="margin:10px 0 4px">已學功法（點按配置/卸下，戰鬥只能用已配置）</div>';
+const learned=SKILLS.filter(k=>S.learned.includes(k.name));
+html+=learned.length?learned.map(k=>{const on=S.loadout.includes(k.name);
+return '<button class="card" style="margin-top:6px;padding:10px" onclick="toggleLoadout(\''+k.name+'\')"><img class="skill-ic" src="'+(SKILL_ICONS[k.group]||SKILL_ICONS.neutral)+'"><b style="font-size:16px;margin:0">'+k.name+(on?'':'')+'</b><small>'+SCHOOLS[k.group]+'・靈力'+k.qi+'・威力'+k.base+'<br>'+k.desc+'</small></button>'}).join('')
+:'<div class="box">尚未學會任何功法。感氣後習得青雲訣。</div>';
+html+='<div class="sec" style="margin:10px 0 4px">未學功法（鎖定，條件到才能學）</div>';
+html+=SKILLS.filter(k=>!S.learned.includes(k.name)).map(k=>{const lock=skillLock(k);
+return '<button class="card" style="margin-top:6px;padding:10px;opacity:'+(lock?.55:1)+'" '+(lock?'disabled':'')+' onclick="learnSkill(\''+k.name+'\')"><img class="skill-ic" src="'+(SKILL_ICONS[k.group]||SKILL_ICONS.neutral)+'"><b style="font-size:16px;margin:0">🔒 '+k.name+'</b><small>'+SCHOOLS[k.group]+'・需'+REALMS[k.minRealm||0]+'・學費銀兩'+k.cost+'・'+(k.days||2)+'日<br>'+(lock||'條件已到，點按學習')+'</small></button>'}).join('');
+$('sk-list').innerHTML=html;show('skills')};
+function toggleLoadout(name){ensureState();const i=S.loadout.indexOf(name);
+if(i>=0)S.loadout.splice(i,1);else if(S.loadout.length<4)S.loadout.push(name);
+else{$('sk-info').textContent='戰鬥功法欄最多配置4招，先卸下一招。';return}openSkills()}
+learnSkill=function(name){ensureState();const k=SKILLS.find(x=>x.name===name);if(!k)return;
+const lock=skillLock(k);if(lock){$('sk-info').textContent=lock;return}
+S.silver-=k.cost;S.day+=(k.days||2);S.learned.push(name);
+if(S.loadout.length<4)S.loadout.push(name);openSkills()};
+/* 戰鬥只能用已配置功法 */
+const _castSkill=castSkill;castSkill=function(name){ensureState();
+if(!S.learned.includes(name)||!S.loadout.includes(name)){battleLog('尚未學會或未配置「'+name+'」，不能施放。');return}
+_castSkill(name)};
+renderBattleBtns=function(){ensureState();const usable=SKILLS.filter(k=>S.loadout.includes(k.name)&&S.learned.includes(k.name));
+$('b-btns').innerHTML='<button class="btn" onclick="fight(\'atk\')">普攻</button><button class="btn" onclick="fight(\'def\')">護架</button><button class="btn" onclick="fight(\'item\')">物品</button><button class="btn" onclick="flee()">退走</button>'
++'<button class="btn" onclick="autoBattle(\'atk\')">搶攻（自動）</button><button class="btn" onclick="autoBattle(\'def\')">固守（自動）</button>';
+$('b-skills').innerHTML='<div class="sec" style="margin:8px 0 4px">已配置功法（點招施放）</div>'
++(usable.length?usable.map(k=>'<button class="btn" style="margin:3px;padding:9px 12px" '+(S.mp<k.qi?'disabled':'')+' onclick="castSkill(\''+k.name+'\')">'+k.name+'<small> 靈力'+k.qi+'</small></button>').join('')
+:'<div class="box">尚未配置功法，只能普攻護架。感氣學青雲訣、拜師學本門功法後到功法閣配置。</div>')};
+/* --- 法寶基本版（照 artifact-collection 配方）+ 存檔 --- */
+const ARTIFACTS2=[['精金飛劍','pierce',20,0,{ore:4},'破防直擊'],['玄龜護鏡','barrier',24,0,{ore:3,herb:2},'護盾與護障'],['聚靈葫蘆','support',11,1,{herb:5,ore:2},'回復部分靈力'],['鎮心玉笛','support',12,1,{ore:5,herb:4},'降低敵人後續傷害']];
+function craftArtifact(i){ensureState();const a=ARTIFACTS2[i];
+if(S.realm<a[3]){$('bag-info').textContent='境界不足，需'+REALMS[a[3]]+'。';return}
+const ore=a[4].ore||0,herb=a[4].herb||0;
+if((S.bag['青紋礦']||0)<ore||(S.bag['山間藥草']||0)<herb){$('bag-info').textContent='材料不足：青紋礦x'+ore+'、山間藥草x'+herb+'。';return}
+S.bag['青紋礦']-=ore;S.bag['山間藥草']-=herb;S.day+=4;S.artifacts.push(a[0]);S.equipped=a[0];openBag()}
+function equipArtifact(name){ensureState();S.equipped=S.equipped===name?null:name;openBag()}
+const _openBag=openBag;openBag=function(){ensureState();_openBag();
+let html='<div class="sec" style="margin:10px 0 4px">法寶（祭煉配方照本體，裝備後戰鬥生效）</div>';
+html+=S.artifacts.length?S.artifacts.map(n=>'<button class="card" style="margin-top:6px;padding:10px" onclick="equipArtifact(\''+n+'\')"><b style="font-size:16px;margin:0">'+n+(S.equipped===n?'':'')+'</b><small>點按裝備/卸下</small></button>').join(''):'<div class="box">尚無法寶，集材料祭煉。</div>';
+html+=ARTIFACTS2.map((a,i)=>'<button class="card" style="margin-top:6px;padding:10px" onclick="craftArtifact('+i+')"><b style="font-size:16px;margin:0">祭煉 '+a[0]+'</b><small>需'+REALMS[a[3]]+'・青紋礦x'+(a[4].ore||0)+'・藥草x'+(a[4].herb||0)+'・4日・'+a[5]+'</small></button>').join('');
+html+='<div class="sec" style="margin:10px 0 4px">存檔</div>'
++'<button class="btn" style="margin:3px" onclick="saveGame()">存檔</button><button class="btn" style="margin:3px" onclick="loadGame()">讀檔</button><button class="btn" style="margin:3px" onclick="deleteSave()">刪檔</button>';
+$('bag-list').innerHTML+=html};
+function saveGame(){ensureState();try{localStorage.setItem('xiantu-icon-save',JSON.stringify(S));$('bag-info').textContent='已存檔（第'+S.day+'日・'+REALMS[S.realm]+'）。'}catch(e){$('bag-info').textContent='存檔失敗：'+e.message}}
+function loadGame(){try{const raw=localStorage.getItem('xiantu-icon-save');if(!raw){$('bag-info').textContent='沒有存檔。';return}
+S=JSON.parse(raw);ensureState();show('home');renderHome();flavor('讀檔成功：第'+S.day+'日・'+REALMS[S.realm]+'・主線'+CH_NAMES[S.chapter-1]+'。')}catch(e){$('bag-info').textContent='讀檔失敗：'+e.message}}
+function deleteSave(){localStorage.removeItem('xiantu-icon-save');$('bag-info').textContent='存檔已刪除。'}
+/* 裝備法寶戰鬥生效：開戰護盾/普攻加成 */
+const _startBattle=startBattle;startBattle=function(idx){ensureState();_startBattle(idx);
+if(S.equipped==='玄龜護鏡'&&BST){BST.shield+=12;battleLog($('b-log').innerHTML.split('<br>').slice(1).join('<br>')+'<br>玄龜護鏡護盾 +12。');renderBattle()}};
+
 </script>
