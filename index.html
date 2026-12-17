@@ -3916,3 +3916,149 @@ try{if(document.getElementById('scr-fate').classList.contains('on')
   if(window.__xiantuFallback)window.__xiantuFallback('抽天賦初始化失敗：'+e.message)}
 </script>
 
+<style>
+/* 首頁場景主角＋地點抵達演出 */
+#h-hero{display:none!important}
+#home-scene{position:relative;margin:8px 10px 0;height:190px;border:2px solid #211F16;border-radius:6px;overflow:hidden;background-size:cover;background-position:center 62%;box-shadow:3px 3px 0 rgba(33,31,22,.35)}
+#home-scene .hs-shade{position:absolute;inset:auto 0 0 0;height:58%;background:linear-gradient(transparent,rgba(20,16,10,.72))}
+#home-scene img.hs-hero{position:absolute;left:14px;bottom:2px;height:88%;width:auto;filter:drop-shadow(3px 3px 0 rgba(33,31,22,.45));animation:bob 2.2s ease-in-out infinite}
+#home-scene .hs-txt{position:absolute;right:10px;bottom:8px;left:118px;color:#FFF6DE;text-shadow:1px 1px 2px #000}
+#home-scene .hs-place{font-size:24px;font-weight:900;letter-spacing:2px}
+#home-scene .hs-desc{font-size:13.5px;line-height:1.45;font-weight:700}
+#home-scene .hs-state{font-size:12.5px;color:#E5D29A;font-weight:700}
+.place-cards{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 10px 0}
+.place-card{position:relative;height:64px;border:2px solid #211F16;border-radius:6px;overflow:hidden;background-size:cover;background-position:center;padding:0;cursor:pointer;box-shadow:2px 2px 0 rgba(33,31,22,.3)}
+.place-card .pc-shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(20,16,10,.68),rgba(20,16,10,.08) 75%)}
+.place-card .pc-name{position:absolute;left:10px;top:8px;color:#FFF6DE;font-size:18px;font-weight:900;letter-spacing:1px;text-shadow:1px 1px 2px #000}
+.place-card .pc-sub{position:absolute;left:10px;bottom:7px;color:#E5D29A;font-size:12.5px;font-weight:700;text-shadow:1px 1px 2px #000}
+.place-card.here{outline:3px solid #943F2D;outline-offset:-3px}
+.place-card.here .pc-sub{color:#FFD98A}
+#arrive{position:absolute;inset:0;z-index:40;display:none;background:rgba(24,19,12,.72);padding:14px}
+#arrive.on{display:block}
+#arrive .ar-card{background:#EDE0C9;border:2px solid #211F16;border-radius:8px;overflow:hidden;box-shadow:4px 4px 0 rgba(0,0,0,.4);max-height:100%;overflow-y:auto}
+#arrive .ar-scene{position:relative;height:230px;background-size:cover;background-position:center 62%}
+#arrive .ar-scene img{position:absolute;left:16px;bottom:2px;height:86%;filter:drop-shadow(3px 3px 0 rgba(33,31,22,.45))}
+#arrive .ar-name{position:absolute;right:14px;bottom:10px;color:#FFF6DE;font-size:34px;font-weight:900;letter-spacing:4px;text-shadow:2px 2px 3px #000}
+#arrive .ar-body{padding:12px}
+#arrive .ar-desc{font-size:15.5px;line-height:1.65;font-weight:700;color:#3A2C1A}
+#arrive .ar-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+#arrive .ar-act{display:flex;gap:8px;align-items:center;text-align:left;padding:10px}
+#arrive .ar-act img{width:40px;height:40px;object-fit:contain;flex:none}
+#arrive .ar-act b{font-size:16px}
+#arrive .ar-act small{font-size:12.5px;line-height:1.4}
+#home-more{margin:8px 10px 0}
+#home-more>div{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+#home-more .big-btn{width:100%}
+</style>
+<script>
+/* ===== 首頁場景主角＋地點抵達演出（2026-12-17）=====
+   地點氛圍短句出處：本體 app.js PLACES（青溪鎮「人聲與石匠傳聞」等），
+   長句照本體風格補寫。場景圖用既有江湖百相 bg：坊市/竹林/秘境/宗門。 */
+(function(){
+const PLACE_SCENE={
+ town:{bg:()=>BGS.market,tag:'人聲與石匠傳聞',desc:'青溪鎮人聲鼎沸，石匠鋪的敲打聲混著茶棚裡的傳聞。凡人的日子在這裡，修士的路也從這裡開始。',
+  acts:[['sword','坊市・藥棚','買丹藥材料、看大集',()=>{BAG_TAB='shop';openBag()}],['gourd','居所休養','回居所養傷升級',()=>openResidence()],['book','探索機緣','茶棚異聞、鎮上奇遇',()=>explore()],['pill','整備行囊','煉丹、法寶、存檔',()=>openBag()]]},
+ forest:{bg:()=>BGS.battle,tag:'藥草與妖狼出沒',desc:'霧竹林霧氣終年不散，竹葉沙沙，藥草香裡藏著妖狼的眼睛。林小滿的藥棚就在林子深處。',
+  acts:[['herb','探索機緣','採藥、奇遇、妖獸',()=>explore()],['sword','三十天歷練','入林歷練攢材料',()=>openJourney()],['pill','林小滿藥棚','買藥、包紮、交情',()=>{BAG_TAB='shop';openBag()}],['talisman','秘境・狩獵','線索解鎖的秘境',()=>openZones()]]},
+ cave:{bg:()=>BGS.realm,tag:'探索需先取得位置線索',desc:'古洞府石門半掩，瀑布水聲裡透著寒氣。封塵石函與守名之陣的秘密，都埋在這片青苔底下。',
+  acts:[['book','主線調查','石函、石陣、碑紋',()=>openPeople()],['gourd','閉關修煉','洞府清靜，宜修行',()=>cultivate()],['sword','探索機緣','洞中奇遇與妖獸',()=>explore()],['talisman','秘境・狩獵','深入秘境挑戰',()=>openZones()]]},
+ sect:{bg:()=>BGS.sect,tag:'石階習武與問道者',desc:'雲隱山門石階千級，晨鐘暮鼓，問道者拾級而上。拜師學藝、宗門駐地，都在這座山裡。',
+  acts:[['talisman','拜師學功法','功法閣看本門招式',()=>openSkills()],['book','宗門駐地','設施、師門任務',()=>openSectBase()],['sword','宗門・人物・主線','同門與主線進度',()=>openPeople()],['gourd','閉關修煉','山門靈氣，宜閉關',()=>cultivate()]]}
+};
+function heroPose(){
+ if(S.hp<S.maxhp*0.3)return HERO.hurt;
+ if(S.realm>=2&&typeof GROWTH!=='undefined'&&GROWTH[S.realm-2])return GROWTH[S.realm-2];
+ if(!S.sensed)return HERO.meditate;
+ return HERO.stand;
+}
+function heroState(){
+ if(S.hp<S.maxhp*0.3)return '傷勢不輕，先休養再說。';
+ if(!S.sensed)return '凡人之身，尚未感氣。';
+ if(S.exp>=RTH[S.realm]&&S.realm<5)return '修為已滿，可以突破'+REALMS[S.realm+1]+'了。';
+ return REALMS[S.realm]+'修士，修行路上。';
+}
+/* --- 首頁場景面板 --- */
+const home=document.getElementById('scr-home');
+const scene=document.createElement('div');scene.id='home-scene';
+scene.innerHTML='<div class="hs-shade"></div><img class="hs-hero" id="hs-hero"><div class="hs-txt"><div class="hs-place" id="hs-place"></div><div class="hs-desc" id="hs-desc"></div><div class="hs-state" id="hs-state"></div></div>';
+const top=home.querySelector('.cute-top');
+top.after(scene);
+/* --- 地點圖像卡 --- */
+const travelBtns=[...home.querySelectorAll('button[onclick^="travel("]')];
+const cards=document.createElement('div');cards.className='place-cards';cards.id='place-cards';
+travelBtns.forEach(b=>{
+ const p=b.getAttribute('onclick').match(/travel\('(\w+)'\)/)[1];
+ const card=document.createElement('button');card.className='place-card';card.dataset.place=p;
+ card.style.backgroundImage='url('+PLACE_SCENE[p].bg()+')';
+ card.innerHTML='<span class="pc-shade"></span><span class="pc-name">'+PLACE2[p][0]+'</span><span class="pc-sub"></span>';
+ card.onclick=()=>travel(p);
+ cards.appendChild(card);
+});
+if(travelBtns.length){travelBtns[0].parentElement.replaceWith(cards)}
+/* --- 次要入口藏進選單 --- */
+const more=document.createElement('details');more.className='fold';more.id='home-more';
+more.innerHTML='<summary>更多去處（妖王・居所・駐地・坊市・秘境・圖鑑）</summary><div id="home-more-grid"></div>';
+const bottom=home.querySelector('.cute-bottom');
+const nav=home.querySelector('.bottom-nav');
+bottom.insertBefore(more,nav);
+function collectMore(){
+ const grid=document.getElementById('home-more-grid');
+ ['boss-btn','residence-btn','nascent-btn','sectbase-btn','market-btn','zones-btn','codex-btn'].forEach(id=>{
+  const b=document.getElementById(id);
+  if(b&&b.parentElement!==grid){grid.appendChild(b)}
+ });
+ /* 清掉被搬空的舊列 */
+ bottom.querySelectorAll(':scope > div').forEach(d=>{
+  if(!d.classList.contains('big-btns')&&!d.classList.contains('bottom-nav')&&d.id!=='home-more'&&d.id!=='h-flavor'&&!d.querySelector('button'))d.remove();
+ });
+}
+collectMore();
+/* --- 抵達演出 --- */
+const ar=document.createElement('div');ar.id='arrive';
+ar.innerHTML='<div class="ar-card"><div class="ar-scene" id="ar-scene"><img id="ar-hero"><div class="ar-name" id="ar-name"></div></div>'
+ +'<div class="ar-body"><div class="ar-desc" id="ar-desc"></div><div class="ar-acts" id="ar-acts"></div>'
+ +'<button class="btn" style="width:100%;margin-top:12px;padding:13px" onclick="closeArrive()">就在這裡逛逛</button></div></div>';
+document.getElementById('wrap').appendChild(ar);
+window.closeArrive=function(){ar.classList.remove('on')};
+window.showArrive=function(p){
+ const info=PLACE_SCENE[p];if(!info)return;
+ document.getElementById('ar-scene').style.backgroundImage='url('+info.bg()+')';
+ document.getElementById('ar-hero').src=heroPose();
+ document.getElementById('ar-name').textContent=PLACE2[p][0];
+ document.getElementById('ar-desc').textContent=info.desc;
+ const acts=document.getElementById('ar-acts');acts.innerHTML='';
+ info.acts.forEach(a=>{
+  const b=document.createElement('button');b.className='btn ar-act';
+  b.innerHTML='<img src="'+ITEMS[a[0]]+'"><span><b>'+a[1]+'</b><br><small>'+a[2]+'</small></span>';
+  b.onclick=()=>{closeArrive();a[3]()};
+  acts.appendChild(b);
+ });
+ ar.classList.add('on');
+};
+/* --- 接線：renderHome 更新場景、travel 跳抵達 --- */
+const _renderHomeScene=renderHome;
+renderHome=function(){_renderHomeScene();collectMore();
+ const info=PLACE_SCENE[S.place];
+ scene.style.backgroundImage='url('+info.bg()+')';
+ document.getElementById('hs-hero').src=heroPose();
+ document.getElementById('hs-place').textContent=PLACE2[S.place][0];
+ document.getElementById('hs-desc').textContent=info.tag;
+ document.getElementById('hs-state').textContent=heroState();
+ cards.querySelectorAll('.place-card').forEach(c=>{
+  const p=c.dataset.place,here=p===S.place;
+  c.classList.toggle('here',here);
+  c.querySelector('.pc-sub').textContent=here?'📍 你在這裡':(PLACE2[p][1]?PLACE2[p][1]+'日路程':'就在鎮上');
+ });
+};
+const _travelScene=travel;
+travel=function(p){
+ const before=S.place;const r=_travelScene(p);
+ if(S.place!==before)showArrive(p);
+ return r;
+};
+/* 底欄「地圖」改看當前地點 */
+const navBtns=home.querySelectorAll('.bottom-nav .nav-btn');
+if(navBtns[1])navBtns[1].onclick=()=>showArrive(S.place);
+renderHome();
+})();
+</script>
