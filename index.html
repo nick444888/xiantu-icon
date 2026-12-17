@@ -4456,3 +4456,320 @@ if(typeof _df==='function'){window.drawFate=function(){const r=_df.apply(this,ar
 setTimeout(refresh,600);
 })();
 </script>
+<style>
+/* ===== 歷練精簡/事件跳窗/結算儀式（2026-12-17） ===== */
+#scr-journey{padding-bottom:64px}
+#j-ctrl{display:grid;grid-template-columns:1fr 52px;gap:8px;margin-top:8px;position:relative}
+#j-btn{font-size:20px!important;padding:16px 4px!important;letter-spacing:3px}
+#j-btn:disabled{opacity:.75}
+#j-menu-btn{font-size:20px;padding:0}
+#j-menu{position:absolute;right:0;bottom:calc(100% + 8px);z-index:30;display:none;flex-direction:column;gap:7px;background:rgba(237,224,201,.98);border:2px solid #211F16;border-radius:8px;padding:9px;box-shadow:4px 4px 0 rgba(33,31,22,.35);min-width:168px}
+#j-menu.on{display:flex}
+#j-menu .btn{padding:12px 14px;font-size:16px;text-align:left}
+#j-dirtag{display:none;align-items:center;gap:8px;margin-top:8px;background:rgba(255,250,235,.94);border:2px solid #211F16;border-radius:6px;padding:7px 11px;font-weight:900;font-size:15.5px}
+#j-dirtag img{width:30px;height:30px;object-fit:contain}
+#j-dirtag button{margin-left:auto;padding:5px 12px;font-size:14px}
+#j-homebar{position:sticky;bottom:0;z-index:6;margin-top:9px}
+#j-homebar .btn{width:100%;padding:11px;font-size:16px}
+#jev,#ceremony{position:absolute;inset:0;z-index:80;display:none;background:rgba(24,19,12,.8);padding:14px;align-items:center;justify-content:center}
+#jev.on,#ceremony.on{display:flex}
+.jev-card,.cer-card{width:100%;max-height:100%;overflow-y:auto;background:#EDE0C9;border:2.5px solid #211F16;border-radius:10px;box-shadow:5px 5px 0 rgba(0,0,0,.45);animation:jevIn .38s cubic-bezier(.2,1.4,.4,1)}
+@keyframes jevIn{from{opacity:0;transform:translateY(46px) scale(.96)}to{opacity:1;transform:none}}
+.jev-scene{position:relative;height:30dvh;min-height:180px}
+.cer-scene{position:relative;height:23dvh;min-height:150px;background-size:cover;background-position:center 60%}
+.jev-scene img.obj{position:absolute;right:16px;bottom:8px;height:82%;max-width:55%;object-fit:contain;filter:drop-shadow(3px 3px 0 rgba(33,31,22,.45))}
+.jev-scene img.hero,.cer-scene img.hero{position:absolute;left:14px;bottom:0;height:94%;filter:drop-shadow(3px 3px 0 rgba(33,31,22,.45))}
+.jev-title,.cer-title{position:absolute;right:14px;top:10px;color:#FFF6DE;font-size:27px;font-weight:900;letter-spacing:3px;text-shadow:2px 2px 3px #000;text-align:right}
+.cer-title{left:0;right:0;text-align:center;font-size:38px;letter-spacing:6px;animation:cerTitle .7s cubic-bezier(.2,1.6,.4,1)}
+@keyframes cerTitle{from{opacity:0;transform:scale(.5)}to{opacity:1;transform:scale(1)}}
+.jev-body,.cer-body{padding:14px}
+.jev-name,.cer-name{color:#943F2D;font-weight:900;font-size:15px;letter-spacing:2px}
+.jev-text,.cer-text{font-size:17.5px;line-height:1.75;font-weight:700;color:#3A2C1A;margin-top:4px}
+.jev-btns{display:grid;gap:9px;margin-top:13px}
+.jev-btns .btn{padding:15px;font-size:17.5px}
+.cer-rows{margin-top:10px}
+.cer-rows .row{display:flex;align-items:center;gap:10px;font-size:16.5px;padding:7px 8px;border-bottom:1px dashed rgba(33,31,22,.25);animation:cerRow .5s ease-out both}
+.cer-rows .row img{width:38px;height:38px;object-fit:contain}
+.cer-rows .row b{margin-left:auto;color:#943F2D}
+@keyframes cerRow{from{opacity:0;transform:translateX(-26px)}to{opacity:1;transform:none}}
+.cer-btn{width:100%;margin-top:14px;padding:16px!important;font-size:19px!important;letter-spacing:3px}
+#scr-settle .big{font-size:44px;letter-spacing:8px;animation:cerTitle .7s cubic-bezier(.2,1.6,.4,1)}
+#s-rows .row{display:flex;align-items:center;gap:10px}
+#s-rows .row img{width:38px;height:38px;object-fit:contain}
+#s-rows .row b{margin-left:auto}
+</style>
+<script>
+/* ===== 歷練精簡/事件統一跳窗/結算儀式（2026-12-17） =====
+   使用者定版：不要暫停，主按鈕開始/接著走，大事跳窗自然停；
+   事件全跳窗；戰勝/突破/歷練完成/渡劫/章節/輪迴要有結算儀式感。數值不動。 */
+(function(){
+'use strict';
+const wrapEl=document.getElementById('wrap');
+/* ---------- 通用儀式幕 ---------- */
+const cer=document.createElement('div');cer.id='ceremony';
+cer.innerHTML='<div class="cer-card"><div class="cer-scene" id="cer-scene"><img class="hero" id="cer-img"><div class="cer-title" id="cer-title"></div></div>'
+ +'<div class="cer-body"><div class="cer-name" id="cer-name"></div><div class="cer-text" id="cer-text"></div>'
+ +'<div class="cer-rows" id="cer-rows"></div><button class="big-btn big-orange cer-btn" id="cer-btn">繼續</button></div></div>';
+wrapEl.appendChild(cer);
+let cerCb=null;
+window.showCeremony=function(o){
+ document.getElementById('cer-scene').style.backgroundImage='url('+(o.bg||BGS.realm)+')';
+ document.getElementById('cer-img').src=o.img||HERO.victory;
+ document.getElementById('cer-title').textContent=o.title||'';
+ document.getElementById('cer-name').textContent=o.name||'';
+ document.getElementById('cer-text').innerHTML=o.text||'';
+ document.getElementById('cer-rows').innerHTML=(o.rows||[]).map(function(r,i){
+  const ic=r[2]||(typeof itemIcon==='function'?itemIcon(r[0]):ITEMS.chest);
+  return '<div class="row" style="animation-delay:'+(0.25+i*0.3)+'s"><img src="'+ic+'"><span>'+r[0]+'</span><b>'+r[1]+'</b></div>'}).join('');
+ const b=document.getElementById('cer-btn');b.textContent=o.btn||'繼續';
+ cerCb=o.onBtn||null;
+ b.onclick=function(){cer.classList.remove('on');const cb=cerCb;cerCb=null;if(cb)cb()};
+ cer.classList.add('on');try{sfx('big')}catch(e){}
+};
+/* 等劇情幕關了再跳儀式，避免疊幕 */
+function ceremonyAfterStory(o){
+ const st=document.getElementById('story');
+ if(st&&st.classList.contains('on')){
+  const iv=setInterval(function(){if(!st.classList.contains('on')){clearInterval(iv);showCeremony(o)}},350);
+  setTimeout(function(){clearInterval(iv)},30000);
+ }else showCeremony(o);
+}
+/* ---------- 歷練控制列精簡：主按鈕＋選單 ---------- */
+function journeyUI(){
+ const scr=document.getElementById('scr-journey');if(!scr)return;
+ /* 舊靜態旅途開始與控制列主按鈕重複，只留控制列那顆 */
+ const dupBtns=scr.querySelectorAll('#j-btn');
+ if(dupBtns.length>1){dupBtns.forEach(function(b){if(!b.closest('#j-ctrl'))b.remove()})}
+ const ctrl=document.getElementById('j-ctrl');if(!ctrl)return;
+ /* 次要按鈕收進選單 */
+ let menu=document.getElementById('j-menu');
+ if(!menu){menu=document.createElement('div');menu.id='j-menu';ctrl.appendChild(menu)}
+ Array.prototype.slice.call(ctrl.querySelectorAll(':scope > .btn')).forEach(function(b){
+  if(b.id!=='j-menu-btn')menu.appendChild(b)});
+ if(!document.getElementById('j-menu-btn')){
+  const mb=document.createElement('button');mb.id='j-menu-btn';mb.className='btn';mb.textContent='⋯';
+  mb.title='速度／跳到大事／提前結束';
+  mb.onclick=function(){menu.classList.toggle('on')};
+  ctrl.appendChild(mb);
+ }
+ menu.querySelectorAll('.btn').forEach(function(b){
+  b.addEventListener('click',function(){menu.classList.remove('on')})});
+ /* 方向標籤列 */
+ if(!document.getElementById('j-dirtag')){
+  const tag=document.createElement('div');tag.id='j-dirtag';
+  const log=document.getElementById('j-log');log.parentNode.insertBefore(tag,log);
+ }
+ /* 回首頁固定底欄 */
+ const homeBtn=Array.prototype.slice.call(scr.querySelectorAll(':scope > .btn'))
+  .find(function(b){return b.textContent.trim()==='回首頁'});
+ if(homeBtn&&!document.getElementById('j-homebar')){
+  const bar=document.createElement('div');bar.id='j-homebar';
+  homeBtn.parentNode.insertBefore(bar,homeBtn);bar.appendChild(homeBtn);
+ }
+ updateJourneyBtn();
+}
+function updateJourneyBtn(){
+ const b=document.getElementById('j-btn');if(!b)return;
+ const ctrl=document.getElementById('j-ctrl');
+ const tag=document.getElementById('j-dirtag');
+ const hasDir=!!(typeof J!=='undefined'&&J&&J.focus);
+ if(ctrl)ctrl.style.display=hasDir?'':'none';
+ if(tag){
+  if(hasDir&&window.FOCUSES3&&FOCUSES3[J.focus]){
+   tag.style.display='flex';
+   tag.innerHTML='<img src="'+FOCUSES3[J.focus][2]+'"><span>探索方向：'+FOCUSES3[J.focus][0]+'</span>'
+    +'<span style="opacity:.7;font-weight:700;white-space:nowrap">大事才停</span>';
+  }else tag.style.display='none';
+ }
+ if(typeof JRUN!=='undefined'&&JRUN){b.textContent='🏃 歷練進行中…';b.disabled=true}
+ else if(typeof J!=='undefined'&&J&&J.day>=30){b.textContent='🏁 歷練完成';b.disabled=true}
+ else if(typeof JCHOICE!=='undefined'&&JCHOICE){b.textContent='✦ 大事來了，看跳窗選擇';b.disabled=true}
+ else{b.textContent=(typeof J!=='undefined'&&J&&J.day>0)?'▶ 接著走':'▶ 旅途開始';b.disabled=false}
+ const sp=document.getElementById('j-speed');
+ if(sp&&typeof JSPEED!=='undefined')sp.textContent='速度 '+JSPEED+'x（點切換）';
+}
+/* 主按鈕：只有開始/接著走，沒有暫停 */
+const _jCtrlOld=window.jCtrl;
+window.jCtrl=function(){updateJourneyBtn()};
+window.journeyStep=function(){
+ if(typeof JRUN!=='undefined'&&JRUN)return;
+ if(typeof JCHOICE!=='undefined'&&JCHOICE)return;
+ if(typeof J==='undefined'||!J||!J.focus||J.day>=30)return;
+ jStart();updateJourneyBtn();
+};
+const _jStartOld=window.jStart;
+if(typeof _jStartOld==='function'){window.jStart=function(){const r=_jStartOld.apply(this,arguments);updateJourneyBtn();return r}}
+const _openJourneyOld=window.openJourney;
+window.openJourney=function(){const r=_openJourneyOld.apply(this,arguments);
+ journeyUI();updateJourneyBtn();return r};
+const _pickDirectionOld=window.pickDirection;
+if(typeof _pickDirectionOld==='function'){
+ window.pickDirection=function(f){const r=_pickDirectionOld(f);journeyUI();updateJourneyBtn();return r};
+}
+/* ---------- 事件統一跳窗 ---------- */
+const jev=document.createElement('div');jev.id='jev';
+jev.innerHTML='<div class="jev-card"><div class="jev-scene" id="jev-scene"><img class="hero" id="jev-hero"><img class="obj" id="jev-obj"><div class="jev-title" id="jev-title"></div></div>'
+ +'<div class="jev-body"><div class="jev-name" id="jev-name"></div><div class="jev-text" id="jev-text"></div>'
+ +'<div class="jev-btns" id="jev-btns"></div></div></div>';
+wrapEl.appendChild(jev);
+const JEV_META={
+ beast:['妖獸擋路','⚠ 大事'],merchant:['路邊行商','行商'],wonder:['奇遇','奇遇'],
+ gather:['採集抉擇','採集'],chest:['舊寶箱','寶箱'],herb:['藥草抉擇','採集'],
+ zoneclue:['秘境線索','線索'],event5:['機緣','機緣']};
+function showJourneyEventModal(){
+ const box=document.getElementById('j-choices');
+ if(!box||!box.querySelector('.btn'))return;
+ const type=(typeof JCHOICE!=='undefined'&&JCHOICE)||'event5';
+ const meta=JEV_META[type]||['大事','大事'];
+ const log=document.getElementById('j-log');
+ const last=log&&log.lastElementChild?log.lastElementChild.textContent:'';
+ document.getElementById('jev-scene').style.backgroundImage=
+  document.getElementById('j-scene').style.backgroundImage||('url('+BGS.realm+')');
+ document.getElementById('jev-hero').src=HERO.walk;
+ const obj=document.getElementById('j-obj');
+ const jo=document.getElementById('jev-obj');
+ if(obj&&obj.src){jo.src=obj.src;jo.style.display='block'}else jo.style.display='none';
+ document.getElementById('jev-title').textContent=meta[0];
+ document.getElementById('jev-name').textContent='歷練第 '+(J?J.day:0)+' 天・'+meta[1];
+ document.getElementById('jev-text').textContent=last.replace(/^第\d+天\s*/,'');
+ const btns=document.getElementById('jev-btns');btns.innerHTML='';
+ Array.prototype.slice.call(box.querySelectorAll('.btn')).forEach(function(b){
+  const nb=document.createElement('button');nb.className='btn';nb.innerHTML=b.innerHTML;
+  nb.disabled=b.disabled;
+  const oc=b.getAttribute('onclick');
+  nb.onclick=function(){jev.classList.remove('on');
+   if(oc){(new Function(oc)).call(nb)} updateJourneyBtn()};
+  btns.appendChild(nb);
+ });
+ box.innerHTML='';
+ jev.classList.add('on');
+ try{sfx('big')}catch(e){}
+ updateJourneyBtn();
+}
+const _jBigEventOld=window.jBigEvent;
+window.jBigEvent=function(){
+ const r=_jBigEventOld.apply(this,arguments);
+ /* 機緣事件劇情層已跳窗；等它關了若還沒選，再用統一跳窗接手 */
+ const st=document.getElementById('story');
+ if(st&&st.classList.contains('on')){
+  const iv=setInterval(function(){
+   if(!st.classList.contains('on')){clearInterval(iv);
+    if(typeof JCHOICE!=='undefined'&&JCHOICE)showJourneyEventModal()}
+  },350);
+  setTimeout(function(){clearInterval(iv)},60000);
+ }else{
+  setTimeout(showJourneyEventModal,60);
+ }
+ return r;
+};
+const _jPickOld=window.jPick;
+if(typeof _jPickOld==='function'){
+ window.jPick=function(a){jev.classList.remove('on');
+  const r=_jPickOld(a);setTimeout(updateJourneyBtn,80);return r};
+}
+/* ---------- 結算儀式感 ---------- */
+function ceremonyRowsFromSummary(){
+ try{
+  const s=journeySummary();const m=s.match(/：(.+)$/);
+  if(!m||m[1]==='平安無事')return [['平安歸來','無損耗',ITEMS.gourd]];
+  return m[1].split('、').map(function(p){
+   const mm=p.match(/^(.+?)\s*([+-]\d+)$/);
+   return mm?[mm[1],mm[2]]:[p,''];
+  });
+ }catch(e){return []}
+}
+const _jFinishOld=window.jFinish;
+if(typeof _jFinishOld==='function'){
+ window.jFinish=function(){
+  const r=_jFinishOld.apply(this,arguments);
+  const rows=ceremonyRowsFromSummary();
+  const box=document.getElementById('j-choices');if(box)box.innerHTML='';
+  updateJourneyBtn();
+  showCeremony({title:'歷練圓滿',name:'三十天歷練・結算',img:HERO.victory,bg:BGS.realm,
+   text:'三十天風塵，回到青溪鎮。這一趟的收穫，都在這裡了。',
+   rows:rows,btn:'回首頁',
+   onBtn:function(){show('home');renderHome()}});
+  return r};
+}
+const _endEarlyOld=window.endJourneyEarly;
+if(typeof _endEarlyOld==='function'){
+ window.endJourneyEarly=function(){
+  const hadDir=!!(typeof J!=='undefined'&&J&&J.focus);
+  const day=hadDir?J.day:0;
+  const rows=hadDir?ceremonyRowsFromSummary():[];
+  jev.classList.remove('on');
+  const r=_endEarlyOld.apply(this,arguments);
+  if(hadDir){
+   const box=document.getElementById('j-choices');if(box)box.innerHTML='';
+   updateJourneyBtn();
+   showCeremony({title:'歷練結算',name:'提前結束・第 '+day+' 天',img:HERO.stand,bg:BGS.realm,
+    text:'見好就收，也是修行。這一趟的收穫結算如下。',
+    rows:rows,btn:'回首頁',
+    onBtn:function(){show('home');renderHome()}});
+  }
+  return r};
+}
+/* 戰勝/渡劫結算頁儀式化：大字＋勝利姿勢＋獎勵圖示逐項跳 */
+function dressSettle(){
+ const rows=document.getElementById('s-rows');if(!rows)return;
+ Array.prototype.slice.call(rows.children).forEach(function(row,i){
+  row.style.animationDelay=(0.25+i*0.3)+'s';
+  if(!row.querySelector('img')){
+   const label=row.querySelector('span')?row.querySelector('span').textContent:'';
+   const img=document.createElement('img');
+   img.src=(typeof itemIcon==='function'?itemIcon(label):ITEMS.chest)||ITEMS.chest;
+   row.insertBefore(img,row.firstChild);
+  }
+ });
+ const hero=document.getElementById('s-hero');
+ if(hero&&!hero.src)hero.src=HERO.victory;
+}
+const _winBattleOld=window.winBattle;
+if(typeof _winBattleOld==='function'){
+ window.winBattle=function(){const r=_winBattleOld.apply(this,arguments);
+  dressSettle();try{sfx('coin')}catch(e){}return r};
+}
+/* 突破儀式：舊境界→新境界＋上限變化 */
+const _cultivateOld=window.cultivate;
+if(typeof _cultivateOld==='function'){
+ window.cultivate=function(){
+  const realm0=S.realm,hp0=S.maxhp,mp0=S.maxmp;
+  const r=_cultivateOld.apply(this,arguments);
+  if(S.realm>realm0){
+   const growth=(typeof GROWTH!=='undefined'&&S.realm>=2&&GROWTH[S.realm-2])?GROWTH[S.realm-2]:HERO.victory;
+   ceremonyAfterStory({title:'突破'+REALMS[S.realm],name:'境界突破',img:growth,bg:BGS.sect,
+    text:REALMS[realm0]+' → <b>'+REALMS[S.realm]+'</b>。天雷淬體，經脈拓寬，壽元也跟著漲了。',
+    rows:[['境界',REALMS[realm0]+' → '+REALMS[S.realm],ITEMS.talisman],
+          ['氣血上限',hp0+' → '+S.maxhp,ITEMS.pill],
+          ['靈力上限',mp0+' → '+S.maxmp,ITEMS.gourd],
+          ['壽元',(typeof lifespanNow==='function'?lifespanNow():'')+' 年',ITEMS.book]],
+    btn:'繼續修行'});
+  }
+  return r};
+}
+/* 章節完成儀式：劇情幕標題含「完成」時加儀式聲光 */
+const _advanceOld=window.advanceMainline;
+if(typeof _advanceOld==='function'){
+ window.advanceMainline=function(){const ch0=S.chapter;
+  const r=_advanceOld.apply(this,arguments);
+  if(S.chapter!==ch0){try{sfx('big')}catch(e){}}
+  return r};
+}
+/* 輪迴結算儀式化：行列圖示＋逐項跳 */
+const _renderDeathOld=window.renderDeath;
+if(typeof _renderDeathOld==='function'){
+ window.renderDeath=function(){const r=_renderDeathOld.apply(this,arguments);
+  const rows=document.getElementById('death-rows');
+  if(rows)Array.prototype.slice.call(rows.children).forEach(function(row,i){
+   row.style.animationDelay=(0.25+i*0.25)+'s';
+   if(!row.querySelector('img')){
+    const img=document.createElement('img');
+    img.src=ITEMS.book;img.style.cssText='width:34px;height:34px;object-fit:contain;vertical-align:middle;margin-right:8px';
+    row.insertBefore(img,row.firstChild);
+   }});
+  try{sfx('big')}catch(e){}
+  return r};
+}
+window.__journeyUx={updateJourneyBtn,showJourneyEventModal,showCeremony};
+})();
+</script>
