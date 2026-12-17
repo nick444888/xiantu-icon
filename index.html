@@ -1661,10 +1661,9 @@ function homeRest(){ensureState();const h=HOMES3[S.homeTier];
  if(S.place!=='town'){$('home-box').innerHTML+='<br><b>固定居所在青溪鎮，請先返回。</b>';sfx('hurt');return false}
  const qiGain=S.sensed?Math.min(S.maxmp-S.mp,Math.max(1,Math.ceil(S.maxmp*.4))):0;
  if(S.hp>=S.maxhp&&qiGain<=0){$('home-box').innerHTML+='<br><b>氣血與靈力已滿，無須付費休養。</b>';return false}
- if(S.silver<h.fee){$('home-box').innerHTML+='<br><b>銀兩不足，請先取得銀兩。</b>';sfx('hurt');return false}
- S.day+=3;S.silver-=h.fee;
- const healed=Math.min(h.heal,S.maxhp-S.hp);S.hp+=healed;S.mp+=qiGain;
- openResidence();gainPop(ITEMS.pill,'休養 氣血+'+healed+' 靈力+'+qiGain);
+ var freeRest=S.silver<h.fee;S.day+=3;if(!freeRest)S.silver-=h.fee;
+ const healed=Math.min(freeRest?8:h.heal,S.maxhp-S.hp);S.hp+=healed;S.mp+=qiGain;
+ openResidence();gainPop(ITEMS.pill,(freeRest?'沒錢打地鋪休養 ':'休養 ')+'氣血+'+healed+' 靈力+'+qiGain);
  maybeDie();return true}
 function homeUpgrade(){ensureState();if(S.homeTier>=2)return false;
  const c=HOME_COSTS3[S.homeTier];
@@ -4842,12 +4841,22 @@ function cardPool(){
  else if(S.exp>=RTH[S.realm]&&S.realm<5)
   add('break',ITEMS.talisman,'突破'+REALMS[S.realm+1],'修為已滿，迎劫破境','天劫',function(){cultivate()},{rare:true,tag:'破境',pri:9});
  else add('cultivate',ITEMS.gourd,'閉關修煉','修為精進，靈力回滿','數日',function(){cultivate()},{pri:S.place==='cave'?4:2});
- if(S.hp<S.maxhp*0.35)add('heal',ITEMS.pill,'療傷休養','氣血偏低，先養好再闖','居所',function(){openResidence()},{pri:8});
+ if(S.hp<S.maxhp*0.35)add('heal',ITEMS.pill,S.silver<1?'打地鋪休養':'療傷休養',S.silver<1?'沒錢也能回氣血 +8':'氣血偏低，先養好再闖',S.silver<1?'免費・數日':'居所',function(){if(S.place!=='town')travel('town');openResidence()},{pri:9,force:true});
  else if(S.hp<S.maxhp*0.85)add('rest',ITEMS.pill,'調息休整','氣血+8，靈力回滿','1日',function(){rest()},{pri:1});
  if(!S.school&&S.realm>=1)add('apprentice',ITEMS.book,'拜師學藝','入宗門學本門功法','雲隱山門',function(){
    if(S.place==='sect')openSkills();else travel('sect')},{pri:7});
  if(mlReady())add('mainline',ITEMS.talisman,'主線推進','門檻已達成，去處理','特殊',function(){
    var b=$('ml-go');if(b)b.click();else openPeople()},{rare:true,tag:'主線',pri:6});
+ var matN=(S.bag['山間藥草']||0)+(S.bag['青紋礦']||0);
+ var wage=S.school?6+S.realm*2:(S.realm>=1?6+S.realm*2:4);
+ add('work',ITEMS.stone,S.school?'宗門任務':(S.realm>=1?'護鏢跑腿':'鎮上打雜'),
+  '銀兩 +'+wage+(S.school?'・貢獻 +3':'')+(matN?'・順手賣材料':''),
+  '數日',function(){S.day+=S.realm>=1?5:3;S.silver+=wage;
+   if(S.school){S.contrib=(S.contrib||0)+3;S.contribEarned=(S.contribEarned||0)+3}
+   var sold=0;['山間藥草','青紋礦'].forEach(function(k){var n=S.bag[k]||0;
+    if(n>1){sold+=(n-1)*(k==='青紋礦'?2:1);S.bag[k]=1}});
+   S.silver+=sold;flavor('做完活領到<b>銀兩 +'+wage+'</b>'+(sold?'，賣掉多餘材料再 <b>+'+sold+'</b>':'')+'。目前銀兩 '+S.silver+'。');renderHome()},
+  {pri:S.silver<10?8:3,tag:'賺錢',force:S.silver<6});
  add('journey',ITEMS.sword,'三十天歷練','自動滾動，大事跳窗','30日',function(){openJourney()},
   {pri:S.place==='forest'?5:3});
  add('explore',ITEMS.herb,'探索機緣','奇遇、材料、妖獸','1日',function(){explore()},{pri:3});
@@ -6053,8 +6062,8 @@ function journeyCards(){var focus=(S.route&&S.route.focus)||'random';
   {title:'路邊寶箱',bg:'realm',img:ITEMS.chest,
    text:'舊寶箱鎖頭鏽了，箱邊有機關痕跡。',
    choices:[
-    {id:'open',label:'直接開箱',fx:{stones:12,hp:-4},result:'靈石 +12，機關擦傷氣血 -4。'},
-    {id:'check',label:'先拆機關（感悟 +1）',fx:{stones:7,insight:1},result:'拆掉機關，靈石 +7、感悟 +1。'},
+    {id:'open',label:'直接開箱',fx:{stones:12,silver:4,hp:-4},result:'靈石 +12、銀兩 +4，機關擦傷氣血 -4。'},
+    {id:'check',label:'先拆機關（感悟 +1）',fx:{stones:7,silver:3,insight:1},result:'拆掉機關，靈石 +7、銀兩 +3、感悟 +1。'},
     {id:'leave',label:'不碰，繼續走',fx:{exp:4},result:'平安路過，修為 +4。'}]},
   {title:focus==='resource'?'藥草叢生':focus==='clue'?'石壁刻字':'獵妖足跡',
    bg:'battle',img:ITEMS.herb,
@@ -6068,9 +6077,9 @@ function journeyCards(){var focus=(S.route&&S.route.focus)||'random';
   {title:'行商與奇遇',bg:'market',img:ITEMS.stone,
    text:'行商在路邊歇腳，攤上有丹藥，也有一則奇遇傳聞。',
    choices:[
-    {id:'buy',label:'買回春丹（銀兩6）',fx:{silver:-6,item:'回春丹'},result:'回春丹 +1，銀兩 -6。'},
+    {id:'buy',label:'買回春丹（銀兩3）',fx:{silver:-3,item:'回春丹'},result:'回春丹 +1，銀兩 -3。'},
     {id:'listen',label:'聽奇遇傳聞',fx:{insight:1,exp:8},result:'傳聞入耳，感悟 +1、修為 +8。'},
-    {id:'rest',label:'借火調息',fx:{hp:14,mp:10},result:'氣血 +14、靈力 +10。'}]}]}
+    {id:'rest',label:'幫行商卸貨',fx:{silver:4},result:'行商道謝，銀兩 +4。'}]}]}
 function openJourneyCards(){ensureLife();
  if(S.dead){renderDeath();show('death');return false}
  if(S.hp<12){flavor('氣血至少12才能外出歷練（目前'+S.hp+'），先療傷休養。');
@@ -6290,3 +6299,13 @@ window.__lifeVersion={CHAINS:CHAINS,FATES:FATES,nextChain:nextChain,
 })();
 
 </script>
+<script>
+(function(){var _w=window.winBattle;window.winBattle=function(){
+ var r=_w.apply(this,arguments);
+ if(r!==false&&typeof foe!=='undefined'&&foe){var g=2+Math.min(6,S.realm*2)+Math.floor((foe.atk||0)/30);
+  S.silver+=g;var rows=document.getElementById('s-rows');
+  if(rows)rows.innerHTML+='<div class="row"><span>戰利品</span><b>銀兩 +'+g+'</b></div>'}
+ return r};
+window.__economy={wage:function(){return S.school||S.realm>=1?6+S.realm*2:4}}})();
+</script>
+
