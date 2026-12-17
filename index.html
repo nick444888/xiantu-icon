@@ -222,11 +222,30 @@ details.fold{margin-top:8px}details.fold summary{font-weight:900;font-size:16px;
 <div class="wrap" id="wrap"><button class="btn" id="music-btn" onclick="toggleMusic()" style="position:absolute;right:10px;top:10px;z-index:20;padding:6px 10px;font-size:13px">🔊 音樂開</button><button class="btn" id="sfx-btn" onclick="toggleSfx()" style="position:absolute;right:10px;top:52px;z-index:20;padding:6px 10px;font-size:13px">🔔 音效開</button>
 <div class="screen on" id="scr-fate">
 <div class="eyebrow">天賦</div><h1>抽取天賦</h1>
-<div class="box" id="fate-intro"></div>
-<div id="fate-cards"></div>
+<div class="box" id="fate-intro">江湖載入中<span id="fate-loading-dots">…</span><br><small>美術素材較大，第一次開啟要等檔案下載完，天賦卡才會出現。</small></div>
+<div id="fate-cards"><div class="box" style="text-align:center;padding:28px 12px">⏳ 正在抽天賦，請稍候…</div></div>
 
-<button class="btn" style="margin:12px auto 0;padding:10px 34px" onclick="drawFate()">重抽（免費）</button>
+<button class="btn" id="fate-redraw" style="margin:12px auto 0;padding:10px 34px" onclick="drawFate()">重抽（免費）</button>
 </div>
+<script>
+/* 防卡死保險：主程式（約2.9MB單檔）下載/執行完成前先給載入畫面；
+   逾時或主程式出錯時顯示 fallback 與重試，不要整片空白轉圈。 */
+window.__xiantuReady=false;
+window.__xiantuBootTimer=setTimeout(function(){if(!window.__xiantuReady)window.__xiantuFallback('載入超過 25 秒還沒完成，可能是網路慢或檔案下載中斷。')},25000);
+window.__xiantuFallback=function(msg){
+ var intro=document.getElementById('fate-intro'),cards=document.getElementById('fate-cards');
+ if(intro)intro.innerHTML='⚠ '+msg;
+ if(cards)cards.innerHTML='<div class="box" style="text-align:center;padding:22px 12px;line-height:1.7">'
+  +'遊戲還沒載入完成。<br>'
+  +'<button class="btn" style="padding:12px 30px;margin:8px 4px" onclick="location.reload()">重新載入</button>'
+  +'<button class="btn" style="padding:12px 30px;margin:8px 4px" onclick="try{localStorage.removeItem(\'xiantu-icon-save\');localStorage.removeItem(\'xiantu-icon-save-auto\');localStorage.removeItem(\'xiantu-icon-save-1\');localStorage.removeItem(\'xiantu-icon-save-2\');localStorage.removeItem(\'xiantu-icon-save-3\')}catch(e){}location.reload()">清存檔後重載</button>'
+  +'<br><small>先按「重新載入」；還是不行再清存檔（會刪掉本機進度）。</small></div>';
+};
+window.addEventListener('error',function(e){if(!window.__xiantuReady)window.__xiantuFallback('主程式載入出錯：'+(e.message||'未知錯誤'))});
+/* 主程式未就緒前按鈕不要默默死掉 */
+window.drawFate=function(){if(!window.__xiantuReady){var i=document.getElementById('fate-intro');if(i)i.innerHTML='江湖載入中…<br><small>檔案還在下載，天賦卡馬上就好，請稍候幾秒。</small>'}};
+window.toggleMusic=function(){};window.toggleSfx=function(){};
+</script>
 <div class="screen cute-home" id="scr-home">
 <div class="cute-top">
 <div class="cute-head"><img class="cute-avatar" id="h-avatar">
@@ -3889,5 +3908,11 @@ Object.assign(window,{openZones,renderZones,unlockZone,enterZone,leaveZone,zoneB
  titles5,currentTitle5,bonus5,label5,EV5,ATMO5,SKILLS5,ART5,ZONES5,ACH5,HUNT5});
 })();
 
+/* 就緒旗標：解除防卡死逾時；若天賦卡不知為何是空的，補抽一次 */
+window.__xiantuReady=true;
+if(window.__xiantuBootTimer)clearTimeout(window.__xiantuBootTimer);
+try{if(document.getElementById('scr-fate').classList.contains('on')
+  &&!document.querySelector('#fate-cards .card'))drawFate()}catch(e){
+  if(window.__xiantuFallback)window.__xiantuFallback('抽天賦初始化失敗：'+e.message)}
 </script>
 
