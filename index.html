@@ -5694,3 +5694,599 @@ window.__scrollCards={transformHand:transformHand,dressStory:dressStory,dressJev
  pentagonHtml:pentagonHtml,openMarks:openMarks,memoryFor:memoryFor,MARKS:MARKS};
 })();
 </script>
+<script>
+/* ===== 選牌人生版總規劃全開工（2026-12-18）=====
+   定位：骨架70%選牌人生、內容20%原版仙途、呈現10%直覺；放置節奏退場。
+   六決策：選牌人生／時間顯示改年／歷練連選牌／底欄精簡／事件鏈6條／
+   命定戰敗北：築基前與守關戰重傷可再戰，天劫與最終戰照原版輪迴。
+   數值換算標明：外出歷練仍推進原版30日、費用氣血3，收益改由4張事件牌發放，
+   總量對照原版一趟（修為約20-35、靈石約10-30、材料2-4）大致守恆。 */
+(function(){
+'use strict';
+function $(id){return document.getElementById(id)}
+function esc(t){return String(t==null?'':t).replace(/[&<>"']/g,function(c){
+ return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function ensureLife(){ensureState();
+ if(!S.life)S.life={};
+ var L=S.life;
+ L.hands=L.hands||0;L.chains=L.chains||{};L.pending=L.pending||[];
+ L.fateDone=L.fateDone||{};L.fatePrep=L.fatePrep||{};L.tags=L.tags||[];
+ L.preDone=L.preDone||{};L.battle=L.battle||null;L.journey=L.journey||null;
+ if(!S.collection)S.collection={endings:[],tags:[],lives:[]};
+ S.collection.endings=S.collection.endings||[];
+ S.collection.tags=S.collection.tags||[];S.collection.lives=S.collection.lives||[];
+ if(!S.pastMemory)S.pastMemory={};if(!S.pastKnownCards)S.pastKnownCards={};
+ return L}
+function yearNow(){return 1+Math.floor((S.day||0)/365)}
+function timeText(){return '第'+yearNow()+'年・'+ageNow()+'歲／壽元'+lifespanNow()+'年'}
+function snap(){return{hp:S.hp,silver:S.silver,stones:S.stones,exp:S.exp,
+ insight:S.insight,physique:S.physique,footwork:S.footwork,power:S.power,
+ bag:Object.assign({},S.bag||{}),aff:Object.assign({},S.aff||{})}}
+function diff(a,b){var out=[],names={hp:'氣血',silver:'銀兩',stones:'靈石',exp:'修為',
+ insight:'感悟',physique:'體魄',footwork:'身法',power:'功力'};
+ Object.keys(names).forEach(function(k){var d=(b[k]||0)-(a[k]||0);
+  if(d)out.push(names[k]+(d>0?' +':' ')+d)});
+ var keys={};Object.keys(a.bag).concat(Object.keys(b.bag)).forEach(function(k){keys[k]=1});
+ Object.keys(keys).forEach(function(k){var d=(b.bag[k]||0)-(a.bag[k]||0);
+  if(d)out.push(k+(d>0?' +':' ')+d)});
+ Object.keys(b.aff).forEach(function(k){var d=(b.aff[k]||0)-(a.aff[k]||0);
+  if(d)out.push('好感 '+(d>0?'+':'')+d)});
+ return out.join('、')||'平安無事'}
+function record(key,choice,result){ensureLife();
+ S.pastMemory[key]={choice:choice,result:result,life:S.reinc,
+  bad:/氣血 -|銀兩 -|靈石 -/.test(result)}}
+function memLabel(key,choice){ensureLife();var m=S.pastMemory[key];
+ if(m&&String(m.choice)===String(choice))
+  return '（前世記憶：第'+m.life+'世選過，結果 '+m.result+'）';
+ return '（未曾經歷）'}
+function addTag(tag){var L=ensureLife();
+ if(L.tags.indexOf(tag)<0)L.tags.push(tag);
+ if(S.collection.tags.indexOf(tag)<0)S.collection.tags.push(tag)}
+function gain(o){o=o||{};
+ ['hp','mp','silver','stones','exp','insight','physique','footwork','power','contrib']
+ .forEach(function(k){if(o[k])S[k]=(S[k]||0)+o[k]});
+ if(o.hp)S.hp=Math.max(1,Math.min(S.maxhp,S.hp));
+ if(o.mp)S.mp=Math.max(0,Math.min(S.maxmp,S.mp));
+ if(o.item)S.bag[o.item]=(S.bag[o.item]||0)+(o.itemN||1);
+ if(o.day)S.day+=o.day;
+ if(o.aff!=null&&o.npc!=null){S.aff[o.npc]=(S.aff[o.npc]||0)+o.aff}}
+function tend(k,n){ensureState();if(!S.route)S.route={tend:{guard:0,teach:0,truth:0}};
+ S.route.tend[k]+=n}
+function closeStorySafe(){var ov=$('story');if(ov)ov.classList.remove('on')}
+function story(scene){window.showStory([scene])}
+function ceremony(o){if(window.showCeremony)window.showCeremony(o);
+ else{show('home');renderHome();flavor(o.text||o.title)}}
+function home(){closeStorySafe();show('home');renderHome()}
+
+/* ---------- 六條事件鏈：即時分岔＋延遲回收＋路線分岔 ---------- */
+function npcIdx(){ensureLife();
+ if(S.route&&S.route.bond!=null)return S.route.bond;
+ var i=NPC_SECT.indexOf(S.school);return i>=0?i:0}
+var CHAINS={
+ bell:{name:'古鈴鏈',tag:'問鈴之人',bg:'market',img:function(){return ITEMS.talisman},
+  avail:function(){return S.sensed},
+  nodes:[
+   {title:'鈴聲再響',text:'夜裡，茶棚方向又傳來一聲鈴響。沒有風，鈴舌依舊不在。循聲而去的人，這次是你。',
+    choices:[
+     {id:'observe',label:'循聲觀察，不碰銅鈴',fx:{insight:2,day:2},next:'truth',
+      result:'你記下鈴聲的間隔，感悟 +2。鈴聲像在等你下一世也記得。'},
+     {id:'take',label:'把銅鈴收進懷裡',fx:{stones:6,day:2},next:'guard',
+      result:'銅鈴冰涼，底座藏著靈石 +6。它不再響，像被你守住了。'},
+     {id:'leave',label:'回茶棚告訴眾人',fx:{silver:6,day:2},next:'teach',
+      result:'茶棚眾人半信半疑，掌櫃塞給你銀兩 +6，說這故事值這個價。'}]},
+   {title:'當年那聲鈴',delay:3,text:function(p){
+     return p==='truth'?'當年你只觀察不碰，如今鈴聲的間隔對上了古碑紋路。':
+      p==='guard'?'當年你帶走銅鈴，如今它在懷裡自己響了一聲，指向霧竹林。':
+      '當年你把故事說給茶棚聽，如今有人循著你的故事找上門。'},
+    choices:[
+     {id:'follow',label:'立刻循線追查',fx:{insight:3,exp:8,day:7},next:'follow',
+      result:'線索接上了：感悟 +3、修為 +8。古鈴鏈走到回收處。'},
+     {id:'wait',label:'先備齊再去',fx:{silver:8,insight:1,day:7},next:'wait',
+      result:'你賣掉拓本換銀兩 +8，也多了一分把握。'}]},
+   {title:'鈴聲的答案',delay:3,text:'鈴聲最後停在古洞府方向。答案不在鈴裡，在你選過的路裡。',
+    choices:[
+     {id:'keep',label:'把這段記憶留給下一世',fx:{insight:2},next:'end',
+      result:'問鈴之人標籤入冊。前世記憶會替你記住這條路。'},
+     {id:'letgo',label:'放下銅鈴，繼續修行',fx:{exp:12},next:'end',
+      result:'放下也是一種答案，修為 +12。'}]}]},
+ bond:{name:'知己鏈',tag:'知己同行',bg:'sect',img:function(){return NPC_FACES[npcIdx()]},
+  avail:function(){return !!S.school},
+  nodes:[
+   {title:'同門求助',text:function(){return NPCS[npcIdx()].peer+'在廊下等你，手裡攥著一件沒說出口的難事。陪他走一段，還是先守住自己的修行？'},
+    choices:[
+     {id:'care',label:'陪他把難事走完',fx:{exp:5,day:3},next:'care',
+      result:'他記住了你伸出的手。好感上升，知己之路開啟。'},
+     {id:'duty',label:'先盡責，再談交情',fx:{silver:8,contrib:2,day:3},next:'duty',
+      result:'差事辦妥，銀兩 +8、貢獻 +2。他點點頭，沒再開口。'}]},
+   {title:'當年那個人',delay:3,text:function(p){return p==='care'?
+     NPCS[npcIdx()].peer+'帶著酒來找你論道，說命定戰那天他會到。':
+     NPCS[npcIdx()].peer+'已能獨當一面，見你只剩客氣。江湖就是這樣。'},
+    choices:[
+     {id:'drink',label:'與他論道一夜',fx:{insight:3,exp:8,day:3},next:'close',
+      result:'論道一夜，感悟 +3、修為 +8。知己助戰已約定。'},
+     {id:'polite',label:'客氣告辭，回去修行',fx:{exp:10,day:3},next:'far',
+      result:'你回去閉關，修為 +10。有些路，選了就回不去。'}]},
+   {title:'知己的回報',delay:3,text:function(p){return p==='close'?
+     '命定戰前，知己送來護身符，說欠你的這次還。':'宗門大比名單上，你的名字旁邊空著一個位置。'},
+    choices:[
+     {id:'accept',label:'收下這份心意',fx:{item:'護體符',insight:1},next:'end',
+      result:'護體符 +1。知己同行標籤入冊。'},
+     {id:'refuse',label:'婉拒，靠自己走',fx:{power:2},next:'end',
+      result:'功力 +2。路是自己的，記住就好。'}]}]},
+ sect:{name:'宗門鏈',tag:'宗門揚名',bg:'sect',img:function(){return ITEMS.book},
+  avail:function(){return !!S.school&&S.realm>=1},
+  nodes:[
+   {title:'入門試煉',text:function(){return SCHOOLS[S.school]+'的試煉擺在眼前：穩扎穩打，還是冒險搶先？'},
+    choices:[
+     {id:'steady',label:'穩扎穩打完成試煉',fx:{contrib:4,exp:6,day:7},next:'steady',
+      result:'師長點頭，貢獻 +4、修為 +6。'},
+     {id:'bold',label:'冒險搶先，賭一把',fx:{contrib:7,hp:-10,day:7},next:'bold',
+      result:'你搶了先，也掛了彩：貢獻 +7、氣血 -10。'}]},
+   {title:'宗門揚名',delay:3,text:function(p){return p==='bold'?
+     '當年冒險的事傳開了，有人佩服，也有人等著看你跌倒。':
+     '當年穩扎穩打，如今師長把要事交到你手上。'},
+    choices:[
+     {id:'lead',label:'接下要事，帶隊出發',fx:{contrib:6,stones:8,day:14},next:'lead',
+      result:'帶隊歸來，貢獻 +6、靈石 +8。宗門揚名。'},
+     {id:'train',label:'推辭要事，專心修行',fx:{exp:16,day:14},next:'train',
+      result:'你閉關苦修，修為 +16。名聲淡了，境界近了。'}]},
+   {title:'師門的答案',delay:3,text:'師門記得你的選擇。晉升、資源、還是自由，總要選一樣。',
+    choices:[
+     {id:'rank',label:'接受晉升與責任',fx:{contrib:8,silver:10},next:'end',
+      result:'貢獻 +8、銀兩 +10。宗門揚名標籤入冊。'},
+     {id:'free',label:'保持自由身',fx:{insight:3,footwork:1},next:'end',
+      result:'感悟 +3、身法 +1。江湖路遠。'}]}]},
+ wonder:{name:'奇遇鏈',tag:'白鹿報恩',bg:'battle',img:function(){return ITEMS.herb},
+  avail:function(){return S.sensed},
+  nodes:[
+   {title:'白鹿與石盒',text:'霧竹林深處，一頭白鹿守著石盒，腿上纏著獵人的繩套。救鹿，還是開盒？',
+    choices:[
+     {id:'save',label:'先救白鹿',fx:{insight:2,day:3},next:'save',
+      result:'白鹿蹭了蹭你的手，消失在林裡。感悟 +2。'},
+     {id:'box',label:'先開石盒',fx:{stones:14,hp:-8,day:3},next:'box',
+      result:'石盒裡靈石 +14，機關擦傷氣血 -8。白鹿不見了。'},
+     {id:'both',label:'救鹿再開盒（身法檢定）',fx:{stones:8,insight:1,day:5},next:'both',
+      result:'你兩頭都顧，靈石 +8、感悟 +1，累得夠嗆。'}]},
+   {title:'因果回收',delay:3,text:function(p){return p==='save'?
+     '當年救下的白鹿，今夜叼著靈草站在你門前。':
+     p==='box'?'當年石盒的機關毒慢慢發作，傷口又疼了。':
+     '白鹿與石盒的主人同時找上門，一個報恩，一個討債。'},
+    choices:[
+     {id:'accept',label:'接受這份因果',fx:{item:'山間藥草',itemN:3,insight:1},next:'accept',
+      result:'山間藥草 +3、感悟 +1。因果有來有回。'},
+     {id:'pay',label:'付銀兩了結',fx:{silver:-8,exp:8},next:'pay',
+      result:'銀兩 -8，了結因果，修為 +8。'}]},
+   {title:'白鹿的去向',delay:3,text:'白鹿最後看你一眼，往秘境方向走去。跟，還是不跟？',
+    choices:[
+     {id:'follow',label:'跟上白鹿',fx:{exp:14,stones:6,day:14},next:'end',
+      result:'秘境邊緣撿到機緣：修為 +14、靈石 +6。白鹿報恩標籤入冊。'},
+     {id:'stay',label:'留在原地修行',fx:{exp:10,insight:2},next:'end',
+      result:'修為 +10、感悟 +2。有些機緣，記住就夠。'}]}]},
+ rival:{name:'仇家鏈',tag:'化敵為友',bg:'battle',img:function(){return ITEMS.sword},
+  avail:function(){return S.realm>=1},
+  nodes:[
+   {title:'歷練結怨',text:'歷練路上，你與一名散修同時看中一株靈草。他先出手，你後發先至。放他走，還是給他教訓？',
+    choices:[
+     {id:'spare',label:'放他走，靈草分他一半',fx:{insight:2,day:3},next:'spare',
+      result:'他愣住，抱拳離去。感悟 +2。'},
+     {id:'teach',label:'給他一個教訓',fx:{stones:10,hp:-12,day:3},next:'teach',
+      result:'你贏了，靈石 +10，氣血 -12。他走時眼神很冷。'}]},
+   {title:'仇家成長',delay:3,text:function(p){return p==='spare'?
+     '當年放走的散修，如今在坊市替你擋下一場麻煩。':
+     '當年教訓過的散修，如今帶著人堵在命定戰的路上。'},
+    choices:[
+     {id:'talk',label:'坐下談談',fx:{insight:2,silver:6,day:3},next:'talk',
+      result:'談開了，銀兩 +6、感悟 +2。化敵為友。'},
+     {id:'fight',label:'手底下見真章',fx:{exp:14,hp:-16,day:3},next:'fight',
+      result:'一場惡戰，修為 +14、氣血 -16。仇更深了。'}]},
+   {title:'恩怨了結',delay:3,text:'恩怨總要了結。是酒，還是劍？',
+    choices:[
+     {id:'wine',label:'一壺酒了恩怨',fx:{silver:-6,insight:3},next:'end',
+      result:'銀兩 -6、感悟 +3。化敵為友標籤入冊。'},
+     {id:'sword',label:'一劍定勝負',fx:{power:3,hp:-10},next:'end',
+      result:'功力 +3、氣血 -10。勝負已分，記憶留下。'}]}]},
+ chance:{name:'機緣鏈',tag:'真假寶物',bg:'market',img:function(){return ITEMS.chest},
+  avail:function(){return S.sensed},
+  nodes:[
+   {title:'行商的寶物',text:'行商攤上一件寶物標價銀兩12，說是秘境流出的。買、搶、還是讓給旁人？',
+    choices:[
+     {id:'buy',label:'付銀兩12買下',fx:{silver:-12,day:2},next:'buy',
+      result:'寶物到手，真假未知。銀兩 -12。'},
+     {id:'grab',label:'趁亂搶走',fx:{hp:-14,day:2},next:'grab',
+      result:'搶到了，也被追打：氣血 -14。行商記住你了。'},
+     {id:'yield',label:'讓給旁邊的少年',fx:{insight:2,day:2},next:'yield',
+      result:'少年道謝離去。感悟 +2。機緣讓人，有時是福。'}]},
+   {title:'真假揭曉',delay:3,text:function(p){return p==='buy'?
+     '寶物是真的，裡面封著一縷靈氣。':p==='grab'?
+     '搶來的寶物是假的，行商還放話要你好看。':
+     '當年讓出的寶物，少年如今帶著真寶回來謝你。'},
+    choices:[
+     {id:'use',label:'煉化這縷靈氣',fx:{exp:16,day:7},next:'use',
+      result:'修為 +16。機緣用對了地方。'},
+     {id:'sell',label:'轉手賣掉',fx:{silver:20,day:7},next:'sell',
+      result:'銀兩 +20。落袋為安。'}]},
+   {title:'機緣的尾巴',delay:3,text:'機緣的尾巴還沒結束：專屬牌出現在你的手牌裡。',
+    choices:[
+     {id:'take',label:'抓住這條尾巴',fx:{stones:10,insight:1},next:'end',
+      result:'靈石 +10、感悟 +1。真假寶物標籤入冊。'},
+     {id:'drop',label:'見好就收',fx:{exp:8},next:'end',
+      result:'修為 +8。知足者常樂。'}]}]}
+};
+function chainState(id){var L=ensureLife();
+ if(!L.chains[id])L.chains[id]={stage:0,path:null,due:0,done:false};
+ return L.chains[id]}
+function chainAvailable(id){var c=CHAINS[id],st=chainState(id),L=ensureLife();
+ if(st.done||!c.avail())return false;
+ if(st.stage===0)return true;
+ return L.hands>=st.due}
+function nextChain(){var L=ensureLife(),ids=Object.keys(CHAINS);
+ /* 延遲回收優先，其次未開始的新鏈輪替 */
+ var due=ids.filter(function(id){var st=chainState(id);
+  return st.stage>0&&!st.done&&L.hands>=st.due&&CHAINS[id].avail()});
+ if(due.length)return due[0];
+ var fresh=ids.filter(function(id){return chainAvailable(id)&&chainState(id).stage===0});
+ if(!fresh.length)return null;
+ return fresh[L.hands%fresh.length]}
+function openChain(id){var c=CHAINS[id],st=chainState(id),node=c.nodes[st.stage];
+ if(!node){st.done=true;home();return}
+ var text=typeof node.text==='function'?node.text(st.path):node.text;
+ var key='chain:'+id+':'+st.stage;
+ story({bg:c.bg,img:c.img(),title:node.title,
+  name:c.name+'・第'+(st.stage+1)+'節'+(st.stage>0?'（延遲後果回收）':''),
+  text:text+'<br><small>選了就分岔，後果幾手牌後回收；前世記憶會記住。</small>',
+  choices:node.choices.map(function(ch){return{
+   label:ch.label+memLabel(key,ch.id),
+   fn:function(){var before=snap();
+    var fx=Object.assign({},ch.fx);
+    if(id==='bond'&&ch.id==='care')fx.aff=2,fx.npc=npcIdx();
+    if(id==='bond'&&st.stage===0&&ch.id==='care'&&S.route)S.route.bond=npcIdx();
+    gain(fx);
+    if(id==='bell'){if(ch.next==='truth')tend('truth',1);
+     if(ch.next==='guard')tend('guard',1);if(ch.next==='teach')tend('teach',1)}
+    record(key,ch.id,diff(before,snap()));
+    st.path=ch.next;st.stage++;
+    if(st.stage>=c.nodes.length){st.done=true;addTag(c.tag)}
+    else st.due=ensureLife().hands+(c.nodes[st.stage].delay||3);
+    try{autoSave('chain')}catch(e){}
+    ceremony({title:st.done?c.name+'・了結':node.title,name:c.name,
+     img:HERO.victory,bg:BGS[c.bg]||BGS.realm,text:ch.result,
+     rows:[['這一選',diff(before,snap()),ITEMS.book],
+      ['後續',st.done?'結局標籤「'+c.tag+'」入冊':'幾手牌後回收後果',ITEMS.talisman]],
+     btn:'接著選牌',onBtn:home});}}})})}
+
+/* ---------- 命定戰六場 ---------- */
+var FATES=[
+ {id:'f1',name:'第一場命定戰',foe:0,when:function(){return S.sensed},
+  desc:'守谷靈貂（52/10）教學戰，證明你能打。',suggest:'感氣後、氣血過半',death:false},
+ {id:'f2',name:'第一章守關戰',foe:2,when:function(){return S.realm>=1},
+  desc:'百年藤妖（165/25）妖王試煉，章節守關。',suggest:'煉氣、備回春丹',death:false},
+ {id:'f3',name:'築基天劫',trib:2,when:function(){return S.realm===1&&S.exp>=RTH[1]},
+  desc:'三重天雷，破境期限。',suggest:'築基丹、護體符',death:true},
+ {id:'f4',name:'守名之陣守關戰',foe:11,when:function(){return S.realm>=3},
+  desc:'萬刃劍靈（500/61）守關。',suggest:'金丹、功法配滿四招',death:false},
+ {id:'f5',name:'元嬰天劫',trib:4,when:function(){return S.realm===3&&S.exp>=RTH[3]},
+  desc:'四重天雷，破境期限。',suggest:'凝嬰丹、護體功法',death:true},
+ {id:'f6',name:'最終戰・裂界古魔',foe:20,when:function(){return S.realm>=5},
+  desc:'裂界古魔（1250/136），結局前最後一戰。',suggest:'化神、法寶丹藥備齊',death:true}];
+function fateDone(f){var L=ensureLife();
+ if(L.fateDone[f.id])return true;
+ if(f.id==='f3'&&S.realm>=2)return true;
+ if(f.id==='f5'&&S.realm>=4)return true;
+ return false}
+function nextFate(){for(var i=0;i<FATES.length;i++)
+ if(!fateDone(FATES[i]))return FATES[i];return null}
+function fateReady(){var f=nextFate();return f&&f.when()?f:null}
+function openFate(f){ensureLife();var L=S.life;
+ var prep=L.fatePrep[f.id]||0;
+ story({bg:'battle',img:f.foe!=null?BEAST_IMGS[f.foe]:HERO.defense,
+  title:f.name,name:'命定戰・期限到了',
+  text:f.desc+'<br>建議戰力：<b>'+f.suggest+'</b>。目前'+REALMS[S.realm]+
+   '、氣血 '+S.hp+'/'+S.maxhp+'、功力 '+S.power+'。'+
+   (prep?'<br>已備戰 '+prep+' 次（氣血靈力已整備）。':'')+
+   '<br><small>'+(f.death?'此戰敗北照原版輪迴，進度軌已提前預告，不偷襲。':
+    '此戰敗北重傷可再戰，不死檔。')+'</small>',
+  choices:[
+   {label:'⚔ 直接迎戰',fn:function(){ensureLife();
+     S.life.battle={type:'fate',id:f.id};
+     closeStorySafe();
+     if(f.trib){tribPrep()}else startBattle(f.foe)}},
+   {label:'🧘 先備戰（煉丹／買符／閉關）',fn:function(){ensureLife();
+     S.life.fatePrep[f.id]=(S.life.fatePrep[f.id]||0)+1;
+     S.day+=7;S.hp=Math.min(S.maxhp,S.hp+20);S.mp=S.maxmp;
+     S.bag['護體符']=(S.bag['護體符']||0)+1;
+     try{autoSave('fate-prep')}catch(e){}
+     ceremony({title:'備戰完成',name:f.name,img:HERO.defense,bg:BGS.battle,
+      text:'花了約一季整備：氣血 +20、靈力回滿、護體符 +1。命定戰牌下一手還在。',
+      rows:[['氣血',S.hp+'/'+S.maxhp,ITEMS.pill],['護體符','+1',ITEMS.talisman]],
+      btn:'接著選牌',onBtn:home})}},
+   {label:'先忙別的（期限還在）',fn:home}]})}
+
+/* ---------- 主線不卡：未達門檻三條路 ---------- */
+var PRE_EVENTS=[
+ ['茶棚打聽','掌櫃說鈴聲三響那夜，有人往霧竹林去了。打聽費銀兩2，換感悟。'],
+ ['石函拓本','古洞府外有散修賣拓本，真假參半，看你的眼力。'],
+ ['守名夜話','守陣老人夜裡說夢話，名字一個一個念，像在點名。'],
+ ['殘影舊聞','門前殘影的舊聞，茶棚老人記得一半，另一半要你自己查。'],
+ ['分念傳聞','分念碑紋的傳聞越傳越玄，唯有親眼看才算數。']];
+function openMainline3(){ensureLife();
+ if(S.finale!==null){home();flavor('主線已結局，結局收集在人物頁。');return}
+ var req=(typeof mlReq==='function')?mlReq():null;
+ if(!req&&window.__sixHand){window.__sixHand.openMainlineCard();return}
+ var c=S.chapter,st=S.mlStep;
+ var g=CH_STEPS[c-1][Math.min(st,CH_STEPS[c-1].length-1)];
+ var key='pre:'+c+'-'+st;
+ story({bg:c===1?'market':'realm',img:HERO.stand,title:g[0],
+  name:CH_NAMES[c-1]+'・門檻未達，也不卡死',
+  text:g[1]+'<br><b>缺什麼：</b>'+esc(req||'條件未明')+
+   '<br><small>三條路選一條，永遠推得動。</small>',
+  choices:[
+   {label:'① 去拿門檻（直接發對應行動）',fn:function(){closeStorySafe();
+     if(!S.sensed||/煉氣|築基|金丹|元嬰|化神|境界/.test(req||''))cultivate();
+     else if(/古洞府/.test(req||''))travel('cave');
+     else if(/銀兩/.test(req||'')){BAG_TAB='shop';openBag()}
+     else if(/青紋礦/.test(req||''))openJourney();
+     else cultivate();
+     setTimeout(function(){if($('scr-home').classList.contains('on'))renderHome()},80)}},
+   {label:'② 先做前置小事件'+(S.life.preDone[key]?'（已做過，可再做）':''),
+    fn:function(){var before=snap();S.day+=2;S.insight+=1;
+     if(S.silver>=2)S.silver-=2;S.exp+=4;S.life.preDone[key]=1;
+     record('mlpre:'+c+'-'+st,'pre',diff(before,snap()));
+     ceremony({title:PRE_EVENTS[c-1][0],name:'主線前置・'+CH_NAMES[c-1],
+      img:HERO.stand,bg:BGS.market,text:PRE_EVENTS[c-1][1],
+      rows:[['收穫',diff(before,snap()),ITEMS.book],
+       ['主線','門檻未達也不卡，下一手主線牌還在',ITEMS.talisman]],
+      btn:'接著選牌',onBtn:home})}},
+   {label:'③ 暫緩，去做別的',fn:home}]})}
+
+/* ---------- 歷練連選牌（拿掉30天自動滾） ---------- */
+function journeyCards(){var focus=(S.route&&S.route.focus)||'random';
+ var beastIdx=S.realm>=2?2:(S.realm>=1?1:0);
+ return[
+  {title:'林中妖獸',bg:'battle',img:BEAST_IMGS[beastIdx],
+   text:ENEMIES2[beastIdx].name+'擋在路前。打，繞，還是丟藥草？',
+   choices:[
+    {id:'fight',label:'迎戰',battle:beastIdx},
+    {id:'detour',label:'繞路（身法 +1）',fx:{footwork:1},result:'繞開妖獸，身法 +1。'},
+    {id:'lure',label:'丟藥草引開',fx:{},result:'妖獸叼著藥草走了。',
+     apply:function(){if((S.bag['山間藥草']||0)>0)S.bag['山間藥草']--;
+      else S.hp=Math.max(1,S.hp-3)}}]},
+  {title:'路邊寶箱',bg:'realm',img:ITEMS.chest,
+   text:'舊寶箱鎖頭鏽了，箱邊有機關痕跡。',
+   choices:[
+    {id:'open',label:'直接開箱',fx:{stones:12,hp:-4},result:'靈石 +12，機關擦傷氣血 -4。'},
+    {id:'check',label:'先拆機關（感悟 +1）',fx:{stones:7,insight:1},result:'拆掉機關，靈石 +7、感悟 +1。'},
+    {id:'leave',label:'不碰，繼續走',fx:{exp:4},result:'平安路過，修為 +4。'}]},
+  {title:focus==='resource'?'藥草叢生':focus==='clue'?'石壁刻字':'獵妖足跡',
+   bg:'battle',img:ITEMS.herb,
+   text:focus==='resource'?'石縫裡藥草叢生，採集要小心毒刺。':
+    focus==='clue'?'石壁上有前人刻字，像是某條事件鏈的線索。':
+    '妖獸足跡新鮮，追蹤或採集，你選。',
+   choices:[
+    {id:'gather',label:'採集藥草',fx:{item:'山間藥草',itemN:2},result:'山間藥草 +2。'},
+    {id:'study',label:'參悟刻字',fx:{insight:2,exp:6},result:'感悟 +2、修為 +6。'},
+    {id:'track',label:'追蹤足跡',fx:{exp:10,hp:-6},result:'追上小妖，修為 +10、氣血 -6。'}]},
+  {title:'行商與奇遇',bg:'market',img:ITEMS.stone,
+   text:'行商在路邊歇腳，攤上有丹藥，也有一則奇遇傳聞。',
+   choices:[
+    {id:'buy',label:'買回春丹（銀兩6）',fx:{silver:-6,item:'回春丹'},result:'回春丹 +1，銀兩 -6。'},
+    {id:'listen',label:'聽奇遇傳聞',fx:{insight:1,exp:8},result:'傳聞入耳，感悟 +1、修為 +8。'},
+    {id:'rest',label:'借火調息',fx:{hp:14,mp:10},result:'氣血 +14、靈力 +10。'}]}]}
+function openJourneyCards(){ensureLife();
+ if(S.dead){renderDeath();show('death');return false}
+ if(S.hp<12){flavor('氣血至少12才能外出歷練（目前'+S.hp+'），先療傷休養。');
+  show('home');renderHome();return false}
+ S.day+=30;S.hp=Math.max(1,S.hp-3);S.journeys=(S.journeys||0)+1;
+ S.life.journey={step:0,cards:journeyCards(),rows:[['出發','約一季・氣血 -3',ITEMS.sword]]};
+ showJourneyCard();return true}
+function showJourneyCard(){var J=S.life.journey;
+ if(!J){home();return}
+ if(J.step>=J.cards.length){finishJourney();return}
+ var card=J.cards[J.step];
+ story({bg:card.bg,img:card.img,title:card.title,
+  name:'外出歷練・第'+(J.step+1)+'／'+J.cards.length+'張牌（約一季）',
+  text:card.text+'<br><small>連選事件牌，每張都有後果；選完結算回首頁。</small>',
+  choices:card.choices.map(function(ch){return{
+   label:ch.label+memLabel('journey:'+card.title,ch.id),
+   fn:function(){var before=snap();
+    if(ch.battle!=null){S.life.battle={type:'journey'};
+     record('journey:'+card.title,ch.id,'迎戰');
+     closeStorySafe();startBattle(ch.battle);return}
+    if(ch.apply)ch.apply();gain(ch.fx||{});
+    record('journey:'+card.title,ch.id,diff(before,snap()));
+    J.rows.push([card.title,diff(before,snap()),ITEMS.chest]);
+    J.step++;showJourneyCard()}}})})}
+function finishJourney(){var J=S.life.journey;S.life.journey=null;
+ try{autoSave('journey-cards')}catch(e){}
+ ceremony({title:'歷練結算',name:'外出歷練・約一季',img:HERO.victory,bg:BGS.realm,
+  text:'四張事件牌選完，回到青溪鎮。收益照原版一趟總量換算，不偷改平衡。',
+  rows:J?J.rows:[],btn:'回首頁選牌',onBtn:home})}
+window.openJourney=openJourneyCards;
+try{openJourney=openJourneyCards}catch(e){}
+
+/* ---------- 戰鬥勝敗接線：命定戰/歷練 ---------- */
+var _winLife=window.winBattle;
+window.winBattle=function(){ensureLife();var ctx=S.life.battle;
+ var r=_winLife.apply(this,arguments);
+ if(ctx&&ctx.type==='fate'){S.life.battle=null;S.life.fateDone[ctx.id]=1;
+  var f=FATES.filter(function(x){return x.id===ctx.id})[0];
+  addTag(f?f.name+'・勝':'命定戰勝');
+  try{autoSave('fate-win')}catch(e){}
+  setTimeout(function(){ceremony({title:'命定戰・勝',name:f?f.name:'',
+   img:HERO.victory,bg:BGS.battle,
+   text:'期限之戰打贏了。這一世的路，又往前推了一段。',
+   rows:[['命定戰',f?f.name:'',''],['下一場',nextFate()?nextFate().name:'六場全勝',ITEMS.talisman]],
+   btn:'接著選牌',onBtn:home})},900)}
+ else if(ctx&&ctx.type==='journey'){S.life.battle=null;
+  var J=S.life.journey;
+  if(J){J.rows.push(['林中妖獸','戰勝，掉落照原版',ITEMS.sword]);J.step++;
+   setTimeout(showJourneyCard,900)}}
+ return r};
+var _fleeLife=window.flee;
+window.flee=function(){ensureLife();var ctx=S.life.battle;
+ var r=_fleeLife.apply(this,arguments);
+ if(ctx&&ctx.type==='journey'&&S.life.journey){
+  S.life.battle=null;var J=S.life.journey;
+  J.rows.push(['林中妖獸','退走，活著就好',ITEMS.gourd]);J.step++;
+  setTimeout(showJourneyCard,500)}
+ if(ctx&&ctx.type==='fate')S.life.battle=null;
+ return r};
+var _dieLife=window.die;
+window.die=function(cause){ensureLife();var ctx=S.life.battle;
+ if(cause==='battle'&&ctx&&ctx.type==='fate'){
+  var f=FATES.filter(function(x){return x.id===ctx.id})[0];
+  if(f&&!f.death){S.life.battle=null;S.hp=Math.max(8,Math.ceil(S.maxhp*0.2));
+   S.exp=Math.max(0,S.exp-5);BST=null;
+   try{autoSave('fate-lose')}catch(e){}
+   ceremony({title:'命定戰・重傷',name:f.name,img:HERO.hurt||HERO.stand,bg:BGS.battle,
+    text:'你倒下了，但沒死。重傷養好，備戰再來——命定戰牌下一手還在。',
+    rows:[['氣血',S.hp+'/'+S.maxhp,ITEMS.pill],['修為','-5',ITEMS.book]],
+    btn:'回首頁養傷選牌',onBtn:home});
+   return false}}
+ if(cause==='battle'&&ctx&&ctx.type==='journey'){
+  S.life.battle=null;S.hp=Math.max(8,Math.ceil(S.maxhp*0.2));BST=null;
+  var J=S.life.journey;
+  if(J){J.rows.push(['林中妖獸','重傷退走',ITEMS.pill]);J.step++;
+   setTimeout(showJourneyCard,600);return false}}
+ var r=_dieLife.apply(this,arguments);
+ if(S.dead){ensureLife();
+  if(typeof S.finale==='number'){var nm=FINALE[S.finale][0];
+   if(S.collection.endings.indexOf(nm)<0)S.collection.endings.push(nm)}
+  S.life.tags.forEach(addTag);
+  var rows=$('death-rows');
+  if(rows&&!$('death-collection')){
+   var d=document.createElement('div');d.id='death-collection';d.className='row';
+   d.innerHTML='<span>結局收集</span><b>'+
+    esc((S.collection.endings.concat(S.collection.tags).join('、'))||'尚未收集')+'</b>';
+   rows.appendChild(d)}}
+ return r};
+
+/* ---------- 手牌注入：主線常駐、命定戰、事件鏈 ---------- */
+function makeCard(id,type,name,fx,cost,img,bg,fn,rare){
+ var b=document.createElement('button');
+ b.className='hcard deal'+(rare?' rare':'');b.dataset.card=id;b.dataset.life='1';
+ b.innerHTML='<div class="evt-img" style="background-image:url('+BGS[bg]+')">'
+  +'<span class="evt-type">'+type+'</span><img src="'+img+'">'
+  +'<span class="evt-cost">'+esc(cost)+'</span></div>'
+  +'<span class="htag gold">'+type+'</span>'
+  +'<div class="evt-body"><div class="hn">'+esc(name)+'</div>'
+  +'<div class="hf">'+esc(fx)+'</div>'
+  +'<div class="evt-reward">✦ 選了就分岔</div></div>';
+ b.onclick=function(){if(b.classList.contains('fly'))return;
+  b.classList.add('fly');try{sfx('coin')}catch(e){}
+  ensureLife();S.life.hands++;
+  setTimeout(fn,230)};
+ return b}
+function injectCards(){ensureLife();var hand=$('hand');if(!hand)return;
+ var cards=Array.prototype.slice.call(hand.querySelectorAll('.hcard'));
+ if(!cards.length)return;
+ /* 時間顯示改年：牌面文字統一 */
+ cards.forEach(function(b){
+  b.querySelectorAll('.hn,.hf,.evt-cost,.hc').forEach(function(el){
+   el.textContent=el.textContent
+    .replace('三十天歷練','外出歷練').replace('自動滾動，大事跳窗','連選事件牌')
+    .replace('30日','約一季').replace('3日','數日').replace('1日','數日')
+    .replace('2日入境','數日入境')});
+  if(!b.dataset.lifeCounted){b.dataset.lifeCounted='1';
+   b.addEventListener('click',function(){ensureLife();S.life.hands++},true)}});
+ var inject=[];
+ var f=fateReady();
+ if(f)inject.push(makeCard('fate','命定戰',f.name,f.desc,'期限',
+  f.foe!=null?BEAST_IMGS[f.foe]:ITEMS.talisman,'battle',
+  function(){openFate(f)},true));
+ var hasMain=cards.some(function(b){return b.dataset.card==='mainline'});
+ if(!hasMain&&S.finale===null){
+  var g=CH_STEPS[S.chapter-1][Math.min(S.mlStep,CH_STEPS[S.chapter-1].length-1)];
+  inject.push(makeCard('mainline-always','主線','主線・'+g[0],
+   '門檻未達也不卡，三條路',CH_NAMES[S.chapter-1].split('：')[0],
+   ITEMS.talisman,'realm',openMainline3,true))}
+ var cid=nextChain();
+ if(cid){var c=CHAINS[cid],st=chainState(cid);
+  inject.push(makeCard('chain-'+cid,'事件鏈',c.name+'・'+c.nodes[st.stage].title,
+   st.stage>0?'延遲後果回收':'選了就分岔','第'+(st.stage+1)+'節',
+   c.img(),c.bg,function(){openChain(cid)},st.stage>0))}
+ /* 從尾端替換，保住推薦與既有主線 */
+ inject.forEach(function(nc){
+  var cur=Array.prototype.slice.call(hand.querySelectorAll('.hcard'));
+  var victim=null;
+  for(var i=cur.length-1;i>=0;i--){
+   if(!cur[i].classList.contains('rec')&&cur[i].dataset.card!=='mainline'
+    &&!cur[i].dataset.life){victim=cur[i];break}}
+  if(victim)hand.replaceChild(nc,victim);else hand.appendChild(nc)});
+ /* 六張為上限 */
+ var all=hand.querySelectorAll('.hcard');
+ for(var i=all.length-1;i>=6;i--)all[i].remove()}
+
+/* ---------- 首頁/底欄/人物頁/結算收集 ---------- */
+function paintNav(){document.querySelectorAll('.bottom-nav').forEach(function(nav){
+ nav.style.gridTemplateColumns='repeat(4,1fr)';
+ Array.prototype.slice.call(nav.querySelectorAll('.nav-btn')).forEach(function(b){
+  var t=b.textContent;
+  if(t.indexOf('地圖')>=0){b.innerHTML=b.innerHTML.replace('地圖','人物');
+   b.onclick=function(){openPeople()}}
+  if(t.indexOf('修行')>=0)b.style.display='none'})})}
+var _renderHomeLife=window.renderHome;
+window.renderHome=function(){ensureLife();
+ var r=_renderHomeLife.apply(this,arguments);
+ var hp=$('h-place');if(hp)hp.textContent='📍 '+PLACE2[S.place][0]+'　'+timeText();
+ var rl=$('route-line'),nf=nextFate();
+ if(rl)rl.innerHTML+='<br>'+timeText()+'・下一場命定戰 <b>'+
+  (nf?nf.name+(nf.when()?'（期限到了，手牌裡）':'（'+nf.suggest+'）'):'六場全勝')+'</b>';
+ paintNav();injectCards();
+ return r};
+var _openPeopleLife=window.openPeople;
+window.openPeople=function(){ensureLife();
+ var r=_openPeopleLife.apply(this,arguments);
+ var old=$('life-panel');if(old)old.remove();
+ var L=S.life,mem=Object.keys(S.pastMemory||{});
+ var chainHtml=Object.keys(CHAINS).map(function(id){var st=chainState(id);
+  return CHAINS[id].name+'：'+(st.done?'已了結・'+CHAINS[id].tag:
+   st.stage===0?'未開始':'第'+(st.stage+1)+'節'+(L.hands>=st.due?'（回收牌在手牌）':'（幾手牌後回收）'))}).join('<br>');
+ var fateHtml=FATES.map(function(f){return (fateDone(f)?'✓ ':'○ ')+f.name}).join('　');
+ var d=document.createElement('div');d.id='life-panel';d.className='box';
+ d.style.marginTop='10px';
+ d.innerHTML='<b>選牌人生・路線狀態</b><br>'+timeText()+'・已選 '+L.hands+' 手牌<br>'
+  +'<b>事件鏈</b><br>'+chainHtml+'<br><b>命定戰</b><br>'+fateHtml
+  +'<br><b>結局收集</b><br>主線結局：'+(S.collection.endings.length?
+    S.collection.endings.join('、'):'尚未收集')
+  +'<br>鏈標籤：'+(S.collection.tags.length?S.collection.tags.join('、'):'尚未收集')
+  +'<br><b>前世記憶一覽</b>（'+mem.length+' 項）<br>'
+  +(mem.length?mem.slice(-12).map(function(k){var m=S.pastMemory[k];
+    return '第'+m.life+'世 '+esc(k)+' → '+esc(m.choice)+'（'+esc(m.result)+'）'}).join('<br>')
+   :'尚無抉擇紀錄，選過下一世才知道答案。');
+ var box=$('ml-box');if(box)box.after(d);
+ return r};
+var _renderDeathLife=window.renderDeath;
+window.renderDeath=function(){ensureLife();
+ if(typeof S.finale==='number'){
+  var name=FINALE[S.finale][0];
+  if(S.collection.endings.indexOf(name)<0)S.collection.endings.push(name)}
+ S.life.tags.forEach(addTag);
+ var r=_renderDeathLife.apply(this,arguments);
+ var rows=$('death-rows');
+ if(rows&&!$('death-collection')){
+  var d=document.createElement('div');d.id='death-collection';d.className='row';
+  d.innerHTML='<span>結局收集</span><b>'+
+   esc((S.collection.endings.concat(S.collection.tags).join('、'))||'尚未收集')+'</b>';
+  rows.appendChild(d)}
+ return r};
+var _chooseLife=window.chooseInherit;
+window.chooseInherit=function(mode){ensureLife();
+ var keep={collection:JSON.parse(JSON.stringify(S.collection)),
+  mem:JSON.parse(JSON.stringify(S.pastMemory)),
+  known:Object.assign({},S.pastKnownCards)};
+ var ok=_chooseLife(mode);
+ if(ok){S.collection=keep.collection;S.pastMemory=keep.mem;
+  S.pastKnownCards=keep.known;ensureLife();
+  S.life={hands:0,chains:{},pending:[],fateDone:{},fatePrep:{},
+   tags:[],preDone:{},battle:null,journey:null};
+  try{autoSave('life-reincarnate')}catch(e){}}
+ return ok};
+ensureLife();paintNav();
+if($('scr-home')&&$('scr-home').classList.contains('on'))renderHome();
+window.__lifeVersion={CHAINS:CHAINS,FATES:FATES,nextChain:nextChain,
+ openChain:openChain,nextFate:nextFate,fateReady:fateReady,openFate:openFate,
+ openMainline3:openMainline3,openJourneyCards:openJourneyCards,
+ injectCards:injectCards,ensureLife:ensureLife,timeText:timeText};
+})();
+
+</script>
