@@ -570,14 +570,20 @@ S={hp:80,maxhp:80,mp:0,maxmp:30,silver:25,stones:0,exp:0,realm:0,sensed:false,da
 resetLife();
 function tbonus(k){return (S.talents||[]).reduce((n,t)=>{const x=TAL2.find(y=>y[0]===t);return n+((x&&x[3][k])||0)},0)}
 function ageNow(){return 16+Math.floor(S.day/365)}
-/* 音樂：本體 audio.js 三軌 home/daily/battle，檔案在使用者部署站 */
-const MUSIC={tracks:{home:'music/home.mp3',daily:'music/daily.mp3',battle:'music/battle.mp3'},mode:'home',on:true,el:null};
-function musicInit(){if(MUSIC.el)return;MUSIC.el=new Audio();MUSIC.el.loop=true;MUSIC.el.volume=.32;MUSIC.el.preload='none';
-document.addEventListener('click',()=>{if(MUSIC.on&&MUSIC.el.paused)musicPlay()},{once:false});}
-function musicPlay(){if(!MUSIC.on)return;musicInit();const src=MUSIC.tracks[MUSIC.mode];if(MUSIC.el.src!==src)MUSIC.el.src=src;MUSIC.el.play().catch(()=>{})}
-function musicSync(m){musicInit();if(MUSIC.mode!==m){MUSIC.mode=m;MUSIC.el.pause();MUSIC.el.src=MUSIC.tracks[m]}if(MUSIC.on)musicPlay();paintMusic()}
-function toggleMusic(){musicInit();MUSIC.on=!MUSIC.on;if(MUSIC.on)musicPlay();else MUSIC.el.pause();paintMusic()}
-function paintMusic(){const b=$('music-btn');if(b)b.textContent=MUSIC.on?'🔊 音樂開':'🔇 音樂關'}
+/* 音樂：單一 Audio 共用、外連本體三軌、點擊解鎖、失敗重試 */
+const MUSIC={base:'https://aibookgame.com/mini-games/xiantu/master/music/',mode:'home',on:true,el:null,cur:null,gen:0,unlocked:false,failed:false};
+function musicInit(){if(MUSIC.el)return;const el=new Audio();el.loop=true;el.volume=.32;el.preload='auto';MUSIC.el=el;
+el.addEventListener('error',()=>{if(MUSIC.on&&MUSIC.cur){MUSIC.failed=true;paintMusic()}});
+el.addEventListener('playing',()=>{MUSIC.failed=false;paintMusic()});
+document.addEventListener('pointerdown',()=>{MUSIC.unlocked=true;if(MUSIC.on&&MUSIC.el.paused)musicPlay()},true);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&MUSIC.on&&MUSIC.unlocked&&MUSIC.el.paused)musicPlay()});}
+function musicPlay(){if(!MUSIC.on)return;musicInit();const el=MUSIC.el,mode=MUSIC.mode;
+if(MUSIC.cur!==mode){MUSIC.cur=mode;el.src=MUSIC.base+mode+'.mp3';el.load()}
+const gen=++MUSIC.gen;const pr=el.play();
+if(pr&&pr.catch)pr.catch(err=>{if(gen!==MUSIC.gen)return;if(err&&err.name==='NotAllowedError'){/* 等下一次點擊解鎖重試 */}else{MUSIC.failed=true;paintMusic()}})}
+function musicSync(m){musicInit();MUSIC.mode=m;if(MUSIC.on&&MUSIC.unlocked)musicPlay();paintMusic()}
+function toggleMusic(){musicInit();MUSIC.unlocked=true;if(MUSIC.on&&MUSIC.failed){MUSIC.failed=false;MUSIC.cur=null;musicPlay();paintMusic();return}MUSIC.on=!MUSIC.on;if(MUSIC.on){MUSIC.failed=false;musicPlay()}else{MUSIC.gen++;MUSIC.el.pause()}paintMusic()}
+function paintMusic(){const b=$('music-btn');if(b)b.textContent=!MUSIC.on?'🔇 音樂關':(MUSIC.failed?'⚠️ 音樂載入失敗，點我重試':'🔊 音樂開')}
 const _showUx=show;show=function(n){_showUx(n);if(n==='battle')musicSync('battle');else if(n==='home')musicSync('home');else musicSync('daily')};
 /* 天賦：本體五選二 */
 drawFate=function(){pickedTalents=[];const pool=[...TAL2].sort(()=>Math.random()-.5).slice(0,5);
@@ -1034,8 +1040,6 @@ setTimeout(()=>gainPop(ITEMS.chest,'戰利品到手！'),350)};
    artifact-collection.js（法寶 base/cooldown/minRealm）、skills.js（霧影步 story observation） */
 let SFX_ON=true;
 function toggleSfx(){SFX_ON=!SFX_ON;const b=$('sfx-btn');if(b)b.textContent=SFX_ON?'🔔 音效開':'🔕 音效關';if(SFX_ON)sfx('gain')}
-/* 音樂相對路徑為主、外連備援一次 */
-const _musicInit12=musicInit;musicInit=function(){_musicInit12();if(MUSIC.el&&!MUSIC.el._fb){MUSIC.el._fb=true;MUSIC.el.addEventListener('error',()=>{if(!MUSIC._triedExt){MUSIC._triedExt=true;MUSIC.el.src='https://aibookgame.com/mini-games/xiantu/master/music/'+MUSIC.mode+'.mp3';if(MUSIC.on)MUSIC.el.play().catch(()=>{})}})}};
 /* --- 靈根：單/多/異型（機率照 profile()：單30% 多52% 異18%） --- */
 const ROOT_EL={metal:['金','金靈根','雷擊符破防傷害+6'],wood:['木','木靈根','毒霧符傷害+3'],water:['水','水靈根','草藥膏恢復+3'],fire:['火','火靈根','爆炎符傷害+6'],earth:['土','土靈根','護鏡+7護盾，承受重擊-2']};
 const ROOT_VAR={thunder:['雷靈根','雷擊符額外傷害+8','metal'],ice:['冰靈根','毒霧符額外傷害+5','wood'],wind:['風靈根','每次敵方攻擊傷害-2','water'],light:['光靈根','草藥膏額外恢復+5','water'],shadow:['影靈根','爆炎符額外傷害+5','fire']};
