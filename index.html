@@ -4066,3 +4066,321 @@ if(navBtns[1])navBtns[1].onclick=()=>showArrive(S.place);
 renderHome();
 })();
 </script>
+<style>
+#story,#mini{position:absolute;inset:0;z-index:70;display:none;background:rgba(24,19,12,.78);padding:12px}
+#story.on,#mini.on{display:block}
+.st-card{background:#EDE0C9;border:2px solid #211F16;border-radius:8px;overflow:hidden;box-shadow:4px 4px 0 rgba(0,0,0,.4);max-height:100%;display:flex;flex-direction:column}
+.st-scene{position:relative;height:34dvh;min-height:190px;background-size:cover;background-position:center 60%;flex:none}
+.st-scene img{position:absolute;left:14px;bottom:0;height:92%;filter:drop-shadow(3px 3px 0 rgba(33,31,22,.45))}
+.st-scene img.face{left:auto;right:14px;height:78%;border:2px solid #211F16;border-radius:6px;object-fit:cover}
+.st-title{position:absolute;right:14px;top:10px;color:#FFF6DE;font-size:26px;font-weight:900;letter-spacing:3px;text-shadow:2px 2px 3px #000;text-align:right}
+.st-body{padding:13px;overflow-y:auto}
+.st-name{color:#943F2D;font-weight:900;font-size:15px;letter-spacing:2px}
+.st-text{font-size:17px;line-height:1.75;font-weight:700;color:#3A2C1A;margin-top:4px}
+.st-btns{display:grid;gap:8px;margin-top:12px}.st-btns .btn{padding:13px;font-size:16.5px}
+.st-skip{margin-top:8px;width:100%;padding:9px;font-size:14px;opacity:.85}
+#ml-card{margin:8px 10px 0;border:2px solid #211F16;border-radius:6px;background:rgba(255,250,235,.94);padding:9px 11px;display:flex;gap:9px;align-items:center}
+#ml-card img{width:42px;height:42px;object-fit:contain;flex:none}
+#ml-card .ml-t{flex:1;font-size:14.5px;line-height:1.5;font-weight:700}
+#ml-card .btn{padding:9px 10px;font-size:14.5px;flex:none}
+#ml-card.ready{outline:3px solid #943F2D;animation:breathe 1.2s ease-in-out infinite}
+.root-icons{display:flex;gap:8px;justify-content:center;margin:10px 0}
+.root-ic{width:62px;height:62px;border:2px solid #211F16;border-radius:8px;background:#fff8e6;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:26px;animation:rootpop .5s ease}
+.root-ic small{font-size:12px;font-weight:900}
+@keyframes rootpop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.18)}100%{transform:scale(1)}}
+.mini-bar{position:relative;height:34px;border:2px solid #211F16;border-radius:6px;background:#fff8e6;overflow:hidden;margin:12px 0}
+.mini-band{position:absolute;top:0;bottom:0;background:rgba(98,111,85,.45)}
+.mini-needle{position:absolute;top:0;bottom:0;width:6px;background:#943F2D}
+.mini-stat{font-size:16px;font-weight:900;line-height:1.7}
+</style>
+<script>
+/* ===== 劇情演出層（2026-12-17）：開場/抽靈根/主線顯性化/節點幕/NPC對白/小遊戲 =====
+   文字優先原版 mainline-story.js / sect-stories.js 原文；補寫短句照原版風格。
+   美術用既有江湖百相 COVER/BGS/HERO/NPC_FACES/ENDINGS，不另派 A 線。數值不動。 */
+(function(){
+function st(){ensureState();if(!S.story)S.story={};return S.story}
+const wrap=document.getElementById('wrap');
+const ov=document.createElement('div');ov.id='story';
+ov.innerHTML='<div class="st-card"><div class="st-scene" id="st-scene"><img id="st-img"><div class="st-title" id="st-title"></div></div>'
+ +'<div class="st-body"><div class="st-name" id="st-name"></div><div class="st-text" id="st-text"></div><div id="st-extra"></div>'
+ +'<div class="st-btns" id="st-btns"></div><button class="btn st-skip" id="st-skip">跳過劇情</button></div></div>';
+wrap.appendChild(ov);
+let Q=[],QI=0,QCB=null;
+function bgOf(k){return {cover:COVER,market:BGS.market,sect:BGS.sect,realm:BGS.realm,battle:BGS.battle,home:BGS.home}[k]||BGS.market}
+window.showStory=function(scenes,cb){Q=scenes;QI=0;QCB=cb||null;ov.classList.add('on');renderScene()};
+function closeStory(){ov.classList.remove('on');const cb=QCB;Q=[];QCB=null;if(cb)cb()}
+function renderScene(){
+ const sc=Q[QI];if(!sc){closeStory();return}
+ document.getElementById('st-scene').style.backgroundImage='url('+bgOf(sc.bg)+')';
+ const img=document.getElementById('st-img');
+ img.src=sc.img||HERO.stand;img.className=sc.face?'face':'';
+ document.getElementById('st-title').textContent=sc.title||'';
+ document.getElementById('st-name').textContent=sc.name||'';
+ document.getElementById('st-text').innerHTML=sc.text||'';
+ document.getElementById('st-extra').innerHTML=sc.extra||'';
+ const btns=document.getElementById('st-btns');btns.innerHTML='';
+ const list=sc.choices||[{label:QI<Q.length-1?'繼續':'開始修行',fn:null}];
+ list.forEach(c=>{const b=document.createElement('button');b.className='btn';b.textContent=c.label;
+  b.onclick=()=>{if(c.fn){c.fn()}else{QI++;renderScene()}};btns.appendChild(b)});
+ document.getElementById('st-skip').style.display=sc.noSkip?'none':'';
+}
+document.getElementById('st-skip').onclick=closeStory;
+window.storyNext=function(){QI++;renderScene()};
+
+/* --- 開場 + 抽靈根 --- */
+const ROOT_ICON={metal:['⚙️','金'],wood:['🌿','木'],water:['💧','水'],fire:['🔥','火'],earth:['🪨','土']};
+const VAR_ICON={thunder:['⚡','雷'],ice:['❄️','冰'],wind:['🌪️','風'],light:['☀️','光'],shadow:['🌑','影']};
+function rootScene(){
+ const icons=(S.roots||[]).map(r=>'<div class="root-ic">'+ROOT_ICON[r][0]+'<small>'+ROOT_ICON[r][1]+'靈根</small></div>').join('')
+  +(S.variantRoot?'<div class="root-ic">'+VAR_ICON[S.variantRoot][0]+'<small>'+VAR_ICON[S.variantRoot][1]+'異靈根</small></div>':'');
+ const grade=S.rootType==='variant'?'異靈根（約18%）':S.rootType==='multi'?'多靈根（約52%）':'單靈根（約30%）';
+ return {bg:'sect',img:HERO.meditate,title:'測靈根',name:'靈根顯現',noSkip:true,
+  text:'測靈石亮起——<b>'+S.root+'</b>，'+grade+'，資質 '+S.aptitude+'／5。<br>'+S.rootFx,
+  extra:'<div class="root-icons">'+icons+'</div>',
+  choices:[{label:'就是它了，去抽天賦',fn:()=>{st().rootDone=S.reinc;closeStory()}},
+           {label:'重抽靈根（免費）',fn:()=>{applyRoot(genRoot());Q[QI]=rootScene();renderScene()}}]};
+}
+function openingScenes(){
+ return [
+  {bg:'cover',img:HERO.stand,title:'仙途',name:'第'+S.reinc+'世・'+S.name,
+   text:'你是'+S.name+'，十六歲，青溪鎮的凡人。日子本來只有茶棚、石匠鋪，和山那頭的傳聞。'},
+  {bg:'market',img:HERO.stand,title:'茶棚異聞',name:'第一章：凡人問仙',
+   text:'青溪鎮茶棚流傳著一則異聞：山中曾響起三聲古鈴，有人循聲入林，此後再也沒有回來。'},
+  {bg:'battle',img:HERO.walk,title:'無舌之鈴',name:'問仙鈴',
+   text:'那枚銅鈴沒有鈴舌，卻似乎能在無風時響起。鈴聲背後，只有一串去路的足跡——這是你修仙的理由，也是你這一世要查清的事。'},
+  rootScene()];
+}
+const _drawFateStory=drawFate;
+drawFate=function(){_drawFateStory();
+ if((!S.talents||!S.talents.length)&&st().opening!==S.reinc){
+  st().opening=S.reinc;st().notified='1-0';
+  setTimeout(()=>showStory(openingScenes()),350)}};
+const _confirmStory=confirmTalents;
+confirmTalents=function(){const had=S.talents&&S.talents.length===2;_confirmStory();
+ if(!had&&S.talents&&S.talents.length===2&&st().confirmed!==S.reinc){
+  st().confirmed=S.reinc;
+  showStory([{bg:'market',img:HERO.stand,title:'踏上仙途',name:S.name,
+   text:'天賦已定：'+S.talents.join('、')+'。先去修行<b>感氣入門</b>，再回茶棚打聽那三聲古鈴——主線就在首頁那張卡上，走到哪、下一步做什麼，都寫在那裡。'}])}};
+
+/* --- 首頁主線卡 --- */
+const home=document.getElementById('scr-home');
+const card=document.createElement('div');card.id='ml-card';
+card.innerHTML='<img id="ml-ic"><div class="ml-t" id="ml-t"></div>'
+ +'<button class="btn" id="ml-go">主線</button><button class="btn" id="ml-mini">小遊戲</button>';
+const sceneEl=document.getElementById('home-scene');
+if(sceneEl)sceneEl.after(card);else home.appendChild(card);
+document.getElementById('ml-ic').src=ITEMS.talisman;
+document.getElementById('ml-go').onclick=()=>{openPeople();storyCurrentStep()};
+document.getElementById('ml-mini').onclick=()=>openMiniMenu();
+function mlInfo(){ensureState();
+ if(S.finale!==null)return{title:'主線結局・'+FINALE[S.finale][0],next:FINALE[S.finale][3],ready:false};
+ if(S.chapter===5&&S.claimedCh[5])return{title:'第五章：最後分念（已完成）',next:'最後的選擇，由你自己下。',ready:true};
+ const steps=CH_STEPS[S.chapter-1],g=steps[Math.min(S.mlStep,steps.length-1)],req=mlReq();
+ return{title:CH_NAMES[S.chapter-1]+'・'+g[0]+'（'+(S.mlStep+1)+'/'+steps.length+'）',
+  next:req||g[2],ready:!req,step:g}}
+function updateMlCard(){const i=mlInfo();
+ document.getElementById('ml-t').innerHTML='<b>'+i.title+'</b><br>下一步：'+i.next;
+ card.classList.toggle('ready',!!i.ready)}
+window.storyCurrentStep=function(){const i=mlInfo();if(!i.step)return;
+ showStory([{bg:S.chapter===1?'market':'realm',img:HERO.stand,title:i.step[0],name:CH_NAMES[S.chapter-1],
+  text:i.step[1]+'<br><small>下一步：'+i.next+'</small>'}])};
+function checkStoryReady(){const i=mlInfo(),key=S.chapter+'-'+S.mlStep;
+ if(i.ready&&i.step&&st().notified!==key&&st().confirmed===S.reinc){
+  st().notified=key;
+  showStory([{bg:'realm',img:HERO.stand,title:i.step[0],name:'主線推進・'+CH_NAMES[S.chapter-1],
+   text:i.step[1],
+   choices:[{label:'去處理主線',fn:()=>{closeStory();openPeople()}},
+            {label:'先忙別的',fn:()=>closeStory()}]}])}}
+const _renderHomeStory=renderHome;
+renderHome=function(){_renderHomeStory();updateMlCard()};
+
+/* --- 主線推進/章節結算幕 --- */
+function wrapMainline(fn){return function(){const ch0=S.chapter,st0=S.mlStep,cl0=JSON.stringify(S.claimedCh);
+ const r=fn.apply(this,arguments);
+ if(S.chapter!==ch0||JSON.stringify(S.claimedCh)!==cl0){
+  const done=ch0;
+  showStory([{bg:'sect',img:HERO.victory,title:CH_NAMES[done-1]+'・完成',name:'章節結算',
+   text:'你走完了'+CH_NAMES[done-1]+'。'+(done<5?'下一章：<b>'+CH_NAMES[done]+'</b>——'+CH_STEPS[done][0][1]:'五章走完，最後的選擇在等你。'),
+   choices:[{label:'繼續',fn:()=>{closeStory();updateMlCard()}}]}]);
+ }else if(S.mlStep!==st0){
+  const g=CH_STEPS[S.chapter-1][Math.min(S.mlStep,CH_STEPS[S.chapter-1].length-1)];
+  showStory([{bg:S.chapter===1?'market':'realm',img:HERO.stand,title:g[0],name:CH_NAMES[S.chapter-1],
+   text:g[1]+'<br><small>下一步：'+g[2]+'</small>'}]);
+ }
+ updateMlCard();return r}}
+advanceMainline=wrapMainline(advanceMainline);
+mlChoice=wrapMainline(mlChoice);
+pickBell=wrapMainline(pickBell);
+const _pickFinaleStory=pickFinale;
+pickFinale=function(i){const before=S.finale;_pickFinaleStory(i);
+ if(before===null&&S.finale!==null){const f=FINALE[S.finale];
+  showStory([{bg:'sect',img:ENDINGS[S.finale],face:true,title:f[0]+'・'+f[1],name:'主線結局',text:f[3]+'<br><small>這個選擇會跟著你輪迴。</small>'}])}
+ updateMlCard()};
+
+/* --- 關鍵節點：感氣/突破/拜師/天劫 --- */
+const _cultivateStory=cultivate;
+cultivate=function(){const sensed0=S.sensed,realm0=S.realm;_cultivateStory();
+ if(!sensed0&&S.sensed)showStory([{bg:'home',img:HERO.meditate,title:'感氣入門',name:S.name,
+  text:'三日靜坐，靈氣第一次在經脈裡走通。你習得入門劍氣<b>青雲訣</b>——從今天起，你不再只是聽傳聞的人。碑文那句話，又在耳邊響起：「不可讓他們知道，你已經聽見。」'}]);
+ else if(realm0===0&&S.realm===1)showStory([{bg:'sect',img:HERO.cast,title:'踏入煉氣',name:'第一章：凡人問仙',
+  text:'你終於以真正的修為跨過凡人之限。舊碑上被抹去的字在識海裡顯現：「往古洞府尋封塵石函。」'}]);
+ checkStoryReady()};
+const _joinStory=joinSchool;
+joinSchool=function(id){const before=S.school;_joinStory(id);
+ if(!before&&S.school)showStory([{bg:'sect',img:NPC_FACES[0],face:true,title:'拜入'+SCHOOLS[S.school],name:'師門',
+  text:'你正式拜入<b>'+SCHOOLS[S.school]+'</b>。從今以後有同門、有師門任務，也有人會記得你伸出的手。去「宗門・人物・主線」陪同門走一段吧。'}])};
+/* 天劫函數在第3批閉包內，改以 cultivate 前置幕 + 境界變化偵測演出 */
+const _cultivateTrib=cultivate;
+cultivate=function(){
+ if(S.sensed&&S.realm>=1&&S.realm<5&&S.exp>=RTH[S.realm]&&!S.dead){
+  showStory([{bg:'battle',img:HERO.defense||HERO.stand,title:'天劫將至',name:REALMS[S.realm+1]+'天雷',
+   text:'修為已滿，天雷在雲層裡翻滾。撐過天雷，就是'+REALMS[S.realm+1]+'；撐不過，這一世就到這裡。護命丹、符籙、氣血，先備好再迎劫。',
+   choices:[{label:'迎劫準備',fn:()=>{closeStory();_cultivateTrib()}},
+            {label:'先回去準備',fn:()=>closeStory()}]}]);
+  return}
+ return _cultivateTrib()};
+let lastRealmSeen=S.realm;
+const _showStory=show;
+show=function(n){_showStory(n);
+ if(S.realm>lastRealmSeen&&S.realm>=2){lastRealmSeen=S.realm;
+  showStory([{bg:'sect',img:HERO.victory,title:'渡劫成功',name:REALMS[S.realm],
+   text:'雷聲散盡，你踏入<b>'+REALMS[S.realm]+'</b>。壽元延長，識海裡那枚古鈴的紋路，似乎又清晰了一分。'}]);
+  checkStoryReady()}
+ else if(S.realm!==lastRealmSeen)lastRealmSeen=S.realm};
+const _travelStory=travel;
+travel=function(p){const r=_travelStory(p);setTimeout(checkStoryReady,600);return r};
+
+/* --- NPC 對白演出（sect-stories 原文） --- */
+const _openNpcStory=openNpc;
+openNpc=function(i){ensureState();
+ if(S.school&&NPC_SECT[i]===S.school&&!S.npcDone[i]){
+  curNpc=i;const n=NPCS[i];
+  showStory([{bg:'sect',img:NPC_FACES[i%8],face:true,title:n.title,name:n.peer+'・'+n.sect,text:n.intro,
+   choices:[{label:n.care,fn:()=>{closeStory();pickNpc('care')}},
+            {label:n.duty,fn:()=>{closeStory();pickNpc('duty')}},
+            {label:'先告辭',fn:()=>closeStory()}]}]);
+  return}
+ return _openNpcStory(i)};
+const _pickNpcStory=pickNpc;
+pickNpc=function(kind){const i=curNpc,aff0=(S.aff&&S.aff[i])||0,done0=S.npcDone[i];
+ _pickNpcStory(kind);
+ if(!done0&&S.npcDone[i]){const n=NPCS[i],gain=((S.aff[i]||0)-aff0);
+  showStory([{bg:'sect',img:NPC_FACES[i%8],face:true,title:n.title,name:n.peer,
+   text:(kind==='care'?n.careEnd:n.dutyEnd)+'<br><small>好感 +'+gain+(kind==='care'?'，修為 +5':'，靈石 +15')+'</small>'}])}};
+
+/* --- 歷練大事/探索事件劇情感 --- */
+const _jBigStory=jBigEvent;
+jBigEvent=function(){_jBigStory();
+ if(JCHOICE==='event5'&&J&&J.event5){const e=J.event5;
+  showStory([{bg:'battle',img:NPC_FACES[e.title.length%NPC_FACES.length],face:true,
+   title:e.title,name:'歷練第 '+J.day+' 天・機緣',text:e.text,
+   choices:e.options.map((o,i)=>({label:o.label+(o.hint?'（'+o.hint+'）':''),fn:()=>{closeStory();jPick('ev5:'+i)}}))
+    .concat([{label:'先看紀錄再決定',fn:()=>closeStory()}])}])}};
+const _showEventStory=show;
+show=function(n){_showEventStory(n);
+ if(n==='event'){const t=document.getElementById('e-text');
+  if(t&&t.textContent&&!t.dataset.story){t.dataset.story='1';
+   t.innerHTML=t.textContent.split('。').filter(Boolean).map(x=>'<p>'+x+'。</p>').join('')}
+  const eb=document.getElementById('e-eyebrow');
+  if(eb&&!eb.textContent.startsWith('機緣劇情'))eb.textContent='機緣劇情・'+eb.textContent}
+ else{const t=document.getElementById('e-text');if(t)delete t.dataset.story}};
+/* ===== 小遊戲（原版 v114-trial-rules GAMES 參數；獎勵照 engine.js：85分以上材料x1） ===== */
+const mini=document.createElement('div');mini.id='mini';
+mini.innerHTML='<div class="st-card"><div class="st-scene" id="mini-scene"><img id="mini-img"><div class="st-title" id="mini-title">試煉小遊戲</div></div>'
+ +'<div class="st-body"><div class="st-name" id="mini-name"></div><div class="st-text" id="mini-text"></div><div id="mini-stage"></div>'
+ +'<div class="st-btns" id="mini-btns"></div><button class="btn st-skip" onclick="closeMini()">離開小遊戲</button></div></div>';
+wrap.appendChild(mini);
+let miniTimer=null;
+window.closeMini=function(){if(miniTimer)clearInterval(miniTimer);miniTimer=null;mini.classList.remove('on')};
+const GAMES6=[
+ {id:'alchemy',label:'丹爐火候',desc:'添火減火，把火候守在綠色區間。',img:()=>ITEMS.pill},
+ {id:'forge',label:'天工煉器',desc:'指針掃過中心時落錘，三錘定品質。',img:()=>ITEMS.sword},
+ {id:'climb',label:'攀崖採藥',desc:'攀爬耗體力，休息回體力，登頂採藥。',img:()=>ITEMS.herb},
+ {id:'thunder',label:'九霄雷陣',desc:'真雷落下時閃避，假雷不要亂動。',img:()=>ITEMS.talisman},
+ {id:'duel',label:'劍意演武',desc:'五回合出招剋制：攻剋術、術剋守、守剋攻。',img:()=>ITEMS.sword},
+ {id:'mind',label:'心魔辨識',desc:'三道幻象問答，守住本心。',img:()=>ITEMS.book}];
+function miniHead(g){document.getElementById('mini-scene').style.backgroundImage='url('+BGS.realm+')';
+ document.getElementById('mini-img').src=g?g.img():HERO.stand;
+ document.getElementById('mini-title').textContent=g?g.label:'試煉小遊戲';
+ document.getElementById('mini-name').textContent=g?'原版 V114 試煉':'每日天命・試煉節點';
+ document.getElementById('mini-text').textContent=g?g.desc:'六款原版小遊戲，及格50分，85分以上得材料（煉器得青紋礦，其餘得山間藥草）。每款每天計獎一次。'}
+window.openMiniMenu=function(){ensureState();mini.classList.add('on');miniHead(null);
+ const d=new Date(),seed=d.getFullYear()*372+(d.getMonth()+1)*31+d.getDate();
+ const daily=[0,1,2].map(i=>GAMES6[(seed+i*2)%6].label).join('、');
+ document.getElementById('mini-stage').innerHTML='<div class="mini-stat">今日天命三款：'+daily+'</div>';
+ const btns=document.getElementById('mini-btns');btns.innerHTML='';
+ GAMES6.forEach(g=>{const b=document.createElement('button');b.className='btn';
+  b.textContent=g.label+'　'+g.desc;b.onclick=()=>startMini(g.id);btns.appendChild(b)})};
+function miniFinish(g,score){if(miniTimer)clearInterval(miniTimer);miniTimer=null;
+ score=Math.max(0,Math.min(100,Math.round(score)));
+ const grade=score>=95?'天工':score>=85?'極品':score>=70?'上品':score>=50?'普通':'失利';
+ st().miniDone=st().miniDone||{};const key=g.id+'@'+S.day;let reward='';
+ if(score>=85&&!st().miniDone[key]){st().miniDone[key]=1;
+  const item=g.id==='forge'?'青紋礦':'山間藥草';
+  S.bag[item]=(S.bag[item]||0)+1;reward='<br>🎁 '+item+' +1'}
+ else if(score>=85)reward='<br><small>今日已計獎，練習不重複發材料。</small>';
+ document.getElementById('mini-stage').innerHTML='<div class="mini-stat">'+g.label+'：<b>'+score+' 分・'+grade+'</b>'+reward+'</div>';
+ const btns=document.getElementById('mini-btns');btns.innerHTML='';
+ [['再玩一次',()=>startMini(g.id)],['回小遊戲清單',openMiniMenu],['回首頁',()=>{closeMini();show('home');renderHome()}]]
+ .forEach(x=>{const b=document.createElement('button');b.className='btn';b.textContent=x[0];b.onclick=x[1];btns.appendChild(b)});
+ if(typeof gainPop==='function'&&score>=85)gainPop(g.img(),g.label+' '+score+'分')}
+function barHtml(bandL,bandW){return '<div class="mini-bar"><div class="mini-band" style="left:'+bandL+'%;width:'+bandW+'%"></div><div class="mini-needle" id="mini-needle" style="left:50%"></div></div><div class="mini-stat" id="mini-stat"></div>'}
+function setBtns(list){const btns=document.getElementById('mini-btns');btns.innerHTML='';
+ list.forEach(x=>{const b=document.createElement('button');b.className='btn';b.textContent=x[0];b.onclick=x[1];btns.appendChild(b)})}
+window.startMini=function(id){const g=GAMES6.find(x=>x.id===id);miniHead(g);
+ const stage=document.getElementById('mini-stage');
+ if(id==='alchemy'){stage.innerHTML=barHtml(41,18);let v=50,tick=0,inBand=0;
+  setBtns([['🔥 添火',()=>v=Math.min(100,v+6)],['💧 減火',()=>v=Math.max(0,v-6)]]);
+  miniTimer=setInterval(()=>{tick++;v+= (Math.random()*6-3)+(50-v)*0.04;v=Math.max(0,Math.min(100,v));
+   if(v>=41&&v<=59)inBand++;
+   const nd=document.getElementById('mini-needle');if(nd)nd.style.left=v+'%';
+   document.getElementById('mini-stat').textContent='火候 '+Math.round(v)+'・守住 '+inBand+'/'+tick+'（目標26）';
+   if(tick>=36)miniFinish(g,inBand/36*100)},120)}
+ else if(id==='forge'){stage.innerHTML=barHtml(40.5,19);let tick=0,hits=[];
+  setBtns([['🔨 落錘',()=>{const pos=(tick%20)/20*100;const d=Math.abs(pos-50);
+   hits.push(Math.max(0,100-d*4));document.getElementById('mini-stat').textContent='第'+hits.length+'錘：'+Math.round(hits[hits.length-1])+'分';
+   if(hits.length>=3)miniFinish(g,hits.reduce((a,b)=>a+b,0)/3)}]]);
+  miniTimer=setInterval(()=>{tick++;const pos=(tick%20)/20*100;
+   const n=document.getElementById('mini-needle');if(n)n.style.left=pos+'%';
+   if(tick>=50&&hits.length<3)miniFinish(g,hits.length?hits.reduce((a,b)=>a+b,0)/3:0)},100)}
+ else if(id==='climb'){stage.innerHTML=barHtml(0,0);let prog=0,stam=24,tick=0;
+  const upd=()=>{const nd=document.getElementById('mini-needle');if(nd)nd.style.left=Math.min(100,prog/36*100)+'%';
+   document.getElementById('mini-stat').textContent='高度 '+prog+'/36・體力 '+stam};
+  setBtns([['🧗 攀爬',()=>{if(stam>=3){stam-=3;prog+=3}else{prog=Math.max(0,prog-6)}upd();
+    if(prog>=36)miniFinish(g,60+stam)}],
+   ['😮‍💨 休息',()=>{stam=Math.min(24,stam+5);upd()}]]);upd();
+  miniTimer=setInterval(()=>{tick++;if(tick>=36)miniFinish(g,prog/36*100)},120)}
+ else if(id==='thunder'){stage.innerHTML='<div class="mini-stat" id="mini-stat">雷聲將至，盯住天上……</div>';
+  let tick=0,score=0,acted={};const beats=[{tick:7},{tick:19,fake:true},{tick:31}];
+  setBtns([['⚡ 閃避',()=>{const b=beats.find(b=>Math.abs(tick-b.tick)<=2&&!acted[b.tick]);
+    if(b){acted[b.tick]=1;score+=b.fake?-20:34;
+     document.getElementById('mini-stat').textContent=b.fake?'假雷！你白閃了。':'真雷避開！'}
+    else document.getElementById('mini-stat').textContent='還沒落雷，別亂動。'}]]);
+  miniTimer=setInterval(()=>{tick++;
+   beats.forEach(b=>{if(tick===b.tick-2)document.getElementById('mini-stat').textContent='⚡ 雷光閃爍……';
+    if(tick===b.tick+3&&!b.fake&&!acted[b.tick]){acted[b.tick]=1;
+     document.getElementById('mini-stat').textContent='真雷劈中，慢了！'}});
+   if(tick>=40)miniFinish(g,Math.max(0,score))},120)}
+ else if(id==='duel'){const pat=['attack','guard','skill','guard','attack'];
+  const label={attack:'攻',guard:'守',skill:'術'};const beats={attack:'skill',skill:'guard',guard:'attack'};
+  let round=0,score=0;stage.innerHTML='<div class="mini-stat" id="mini-stat"></div>';
+  const upd=()=>{document.getElementById('mini-stat').textContent=round<5
+   ?'第'+(round+1)+'回合：對手劍意偏向「'+label[pat[round]]+'」，你出？':'演武結束'};
+  setBtns(['attack','guard','skill'].map(m=>[label[m],()=>{
+   if(beats[m]===pat[round])score+=20;else if(m===pat[round])score+=10;
+   round++;upd();if(round>=5)miniFinish(g,score)}]));upd()}
+ else if(id==='mind'){const qs=[
+   ['幻象重現：入陣前的誓約是？',['不以無辜為祭','不惜一切求勝','忘卻誓約'],0],
+   ['何者為修行根本？',['盲目追逐靈寶','明辨取捨、保全心神','聽從幻象'],1],
+   ['故人幻影誘你放棄本心。應如何？',['交出本命法寶','追入無盡裂隙','辨明虛實，守住本心'],2]];
+  let qi=0,score=0;stage.innerHTML='<div class="mini-stat" id="mini-stat"></div>';
+  const ask=()=>{document.getElementById('mini-stat').textContent=qs[qi][0];
+   setBtns(qs[qi][1].map((o,i)=>[o,()=>{if(i===qs[qi][2])score+=34;qi++;
+    if(qi>=3)miniFinish(g,Math.min(100,score));else ask()}]))};ask()}
+};
+updateMlCard();
+/* 開機檢查：初始化在劇情層載入前已跑完，新開局直接補開場 */
+setTimeout(()=>{if((!S.talents||!S.talents.length)&&st().opening!==S.reinc){
+ st().opening=S.reinc;st().notified='1-0';showStory(openingScenes())}},400);
+})();
+</script>
