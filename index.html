@@ -918,7 +918,7 @@ if(S.loadout.length<4)S.loadout.push(name);openSkills()};
 const _castSkill=castSkill;castSkill=function(name){ensureState();
 if(!S.learned.includes(name)||!S.loadout.includes(name)){battleLog('尚未學會或未配置「'+name+'」，不能施放。');return}
 _castSkill(name)};
-renderBattleBtns=function(){ensureState();const usable=SKILLS.filter(k=>S.loadout.includes(k.name)&&S.learned.includes(k.name));
+renderBattleBtns=function(){ensureState();if(BST){BST.cds=BST.cds||{};BST.intent=BST.intent||'attack'}const usable=SKILLS.filter(k=>S.loadout.includes(k.name)&&S.learned.includes(k.name));
 $('b-btns').innerHTML='<button class="btn" onclick="fight(\'atk\')">普攻</button><button class="btn" onclick="fight(\'def\')">護架</button><button class="btn" onclick="fight(\'item\')">物品</button><button class="btn" onclick="flee()">退走</button>'
 +'<button class="btn" onclick="autoBattle(\'atk\')">搶攻（自動）</button><button class="btn" onclick="autoBattle(\'def\')">固守（自動）</button>';
 $('b-skills').innerHTML='<div class="sec" style="margin:8px 0 4px">已配置功法（點招施放）</div>'
@@ -1179,7 +1179,7 @@ $('e-hero').src=heroImg();$('e-top').textContent='第'+S.day+'日　沈無塵　
 show('event')};
 /* --- 戰鬥：物品選單（丹藥+符籙）、法寶施放、親和倍率、重擊與天賦靈根減傷 --- */
 function battleItems(){return Object.keys(S.bag).filter(k=>S.bag[k]>0&&(ITEM_KIND[k]==='pill'||ITEM_KIND[k]==='talisman'))}
-renderBattleBtns=function(){ensureState();const usable=SKILLS.filter(k=>S.loadout.includes(k.name)&&S.learned.includes(k.name));
+renderBattleBtns=function(){ensureState();if(BST){BST.cds=BST.cds||{};BST.intent=BST.intent||'attack'}const usable=SKILLS.filter(k=>S.loadout.includes(k.name)&&S.learned.includes(k.name));
 const art=S.equipped&&ART12[S.equipped];const cd=BST?(BST.artCd||0):0;
 $('b-btns').innerHTML='<button class="btn" onclick="fight(\'atk\')">普攻</button><button class="btn" onclick="fight(\'def\')">護架</button>'
 +'<button class="btn" onclick="toggleBattleItems()">物品</button>'
@@ -1321,5 +1321,1525 @@ else chron('採到<span class="gain">山間藥草 x2</span>。');jGain(ITEMS.her
 else if(a==='ore'){S.bag['青紋礦']=(S.bag['青紋礦']||0)+1;chron('挖到<span class="gain">青紋礦 x1</span>。');jGain(ITEMS.stone,'青紋礦 x1')}
 else chron('你離開了，平安無事。');
 jStart()};
-drawFate();
+
+/* ===== 第3批：核心玩法還原（2026-12-17）=====
+   原文依據：engine.js startTribulation/battleStep/battleIntent/BATTLE_PATTERNS/skillCooldown/
+   HOMES/HOME_COSTS/FOCUSES/startExpedition/dailyOutcome/realmLayer/reincarnate/startNascentTrial、
+   survival-economy.js LIFESPAN/GOODS、roots-artifacts.js TALISMANS。
+   誠實簡化：元神試煉異象以明示前兆小考呈現（原版確定性種子公式未照搬）；
+   封術專長原表對象噬魂邪修不在21妖獸內，圖示版給噬魂鬼將；50歲年劫細節在缺失patch檔，本批跳過。 */
+(function(){
+'use strict';
+/* ---------- 狀態擴充 ---------- */
+const _ensure3=ensureState;
+ensureState=function(){_ensure3();
+ if(!S.name)S.name=(S.reinc%2===1)?'沈無塵':'林雲生';
+ if(S.worldBase===undefined)S.worldBase=0;
+ if(S.longevityYears===undefined)S.longevityYears=0;
+ if(S.longevityPills===undefined)S.longevityPills=0;
+ if(S.homeTier===undefined)S.homeTier=0;
+ S.knowledge=S.knowledge||[];S.blueprints=S.blueprints||[];S.sightings=S.sightings||[];
+ S.legacy=S.legacy||[];if(S.dead===undefined)S.dead=null;
+ S.nascent=S.nascent||{phase:S.realm>=4?'ready':'dormant',attempts:0,lastDay:null};
+ if(S.wins===undefined)S.wins=0;if(S.journeys===undefined)S.journeys=0;
+ if(S.soulbound===undefined)S.soulbound=null;
+ S.saveVer=3;};
+ensureState();
+function worldDayNow(){ensureState();return S.worldBase+S.day}
+function lifespanNow(){return RLIFE[S.realm]+(S.longevityYears||0)}
+function realmLayerNow(){if(S.realm<1||S.realm>=5)return null;const th=RTH[S.realm];
+ return{layer:Math.min(9,1+Math.floor(S.exp*8/th)),complete:S.exp>=th}}
+function addKnowledge(k){ensureState();if(!S.knowledge.includes(k))S.knowledge.push(k)}
+function addSighting(k){ensureState();if(k&&!S.sightings.includes(k))S.sightings.push(k)}
+
+/* ---------- 新畫面與樣式 ---------- */
+const css=document.createElement('style');
+css.textContent='.intent-line{margin-top:4px;padding:3px 8px;border:2px solid #943F2D;border-radius:4px;background:rgba(255,240,214,.95);font-weight:900;color:#943F2D;font-size:14px}'
++'.scr3{overflow-y:auto}.scr3 .sceneimg{height:24dvh;min-height:150px}.scr3 .big-btn{width:100%;margin-top:9px;padding:13px 4px;font-size:17px}'
++'.death-rows .row{font-size:16.5px;padding:9px 6px;animation:jlin .45s ease-out both}'
++'.dir-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.dir-grid .icard{min-height:86px}'
++'.save-card{margin-top:8px}.save-card .btn{padding:9px 4px;font-size:15px}'
++'#j-ctrl{grid-template-columns:1.3fr .8fr 1fr 1fr!important}'
++'@media(max-width:430px){#b-btns{grid-template-columns:repeat(4,1fr)!important}.dir-grid{grid-template-columns:1fr 1fr}}';
+document.head.appendChild(css);
+function mkScreen(id,html){if($(id))return;const d=document.createElement('div');
+ d.className='screen scr3';d.id=id;d.innerHTML=html;$('wrap').appendChild(d)}
+mkScreen('scr-trib','<div class="eyebrow">天劫生存戰</div><h1 id="trib-title">渡劫</h1>'
+ +'<div class="sceneimg" id="trib-scene"><img class="hero" id="trib-hero"><img class="evt" id="trib-evt"></div>'
+ +'<div class="box" id="trib-box" style="margin-top:10px"></div><div id="trib-btns"></div>');
+mkScreen('scr-death','<div class="eyebrow">此世結束</div><div class="big" id="death-big">輪迴</div>'
+ +'<div style="text-align:center;font-weight:700" id="death-sub"></div>'
+ +'<div class="sceneimg" id="death-scene"><img class="hero" id="death-hero"></div>'
+ +'<div class="sec">◆ 本世結算 ◆</div><div class="death-rows" id="death-rows"></div>'
+ +'<div class="sec">◆ 輪迴傳承二選一 ◆</div><div id="death-btns"></div>');
+mkScreen('scr-nascent','<div class="eyebrow">元神試煉</div><h1>三異象小考</h1>'
+ +'<div class="sceneimg" id="nas-scene"><img class="hero" id="nas-hero"></div>'
+ +'<div class="box" id="nas-box" style="margin-top:10px"></div><div id="nas-btns" class="grid2"></div>');
+mkScreen('scr-residence','<div class="eyebrow">居所</div><h1 id="home-title">簡陋居所</h1>'
+ +'<div class="sceneimg" id="home-scene"><img class="hero" id="home-hero"></div>'
+ +'<div class="box" id="home-box" style="margin-top:10px"></div><div id="home-btns"></div>'
+ +'<button class="btn" style="margin-top:12px;padding:13px" onclick="show(\'home\');renderHome()">回首頁</button>');
+
+/* ---------- 物品：護命丹／延壽丹／符籙補齊 ---------- */
+Object.assign(ITEM_KIND,{'築基丹':'guardpill','結金丹':'guardpill','凝嬰丹':'guardpill','化神丹':'guardpill','小延壽丹':'longevity'});
+Object.assign(ITEM_DESC,{'築基丹':'護命丹：渡築基天劫抵一次致命傷','結金丹':'護命丹：渡金丹天劫抵一次致命傷',
+ '凝嬰丹':'護命丹：渡元嬰天劫抵一次致命傷','化神丹':'護命丹：渡化神天劫抵一次致命傷',
+ '小延壽丹':'服用壽元+5年，每世限2枚','蝕骨毒符':'戰鬥內使用：直傷12+施毒3回合','定身符':'戰鬥內使用：直傷5+打斷1回合'});
+const _itemIcon3=itemIcon;
+itemIcon=function(k){if(ITEM_KIND[k]==='talisman')return ITEMS.talisman;
+ if(['pill','guardpill','longevity'].includes(ITEM_KIND[k]))return ITEMS.pill;return _itemIcon3(k)};
+[['蝕骨毒符',4,'直傷12並施毒3回合'],['定身符',5,'直傷5並打斷敵方1回合'],
+ ['築基丹',10,'護命丹：渡築基天劫'],['凝嬰丹',16,'護命丹：渡元嬰天劫（金丹後販售）'],
+ ['化神丹',24,'護命丹：渡化神天劫（元嬰後販售）'],['小延壽丹',18,'壽元+5年，每世限2（金丹後22靈石）']]
+ .forEach(r=>{if(!SHOP2.some(x=>x[0]===r[0]))SHOP2.push(r)});
+[['定身符',{herb:1,ore:2,stone:1},2],['蝕骨毒符',{herb:2,ore:1},2],
+ ['築基丹',{herb:2,ore:1},3],['結金丹',{herb:3,ore:3,stone:2},4],
+ ['凝嬰丹',{herb:4,ore:2},5],['化神丹',{herb:6,ore:3},7],['小延壽丹',{herb:4,ore:2,stone:6},5]]
+ .forEach(r=>{if(!RECIPES12.some(x=>x[0]===r[0]))RECIPES12.push(r)});
+const CRAFT_GATE={'築基丹':()=>S.sensed?null:'築基丹需要已感氣','結金丹':()=>S.realm>=2?null:'結金丹須達築基後才能煉製',
+ '凝嬰丹':()=>S.realm>=3?null:'凝嬰丹須達金丹後才能煉製','化神丹':()=>S.realm>=4?null:'化神丹須達元嬰後才能煉製',
+ '小延壽丹':()=>S.realm>=1?null:'煉氣後才能煉製延壽丹'};
+const _craftRecipe3=craftRecipe;
+craftRecipe=function(i){ensureState();const name=RECIPES12[i][0];
+ const gate=CRAFT_GATE[name]&&CRAFT_GATE[name]();
+ if(gate){$('bag-info').textContent=gate+'。';sfx('hurt');return false}
+ const ok=_craftRecipe3(i);if(ok)maybeDie();return ok};
+const _buyItem3=buyItem;
+buyItem=function(k,c){ensureState();
+ if(k==='凝嬰丹'&&S.realm<3){$('bag-info').textContent='行商只賣給金丹境修士：凝嬰丹需金丹後。';sfx('hurt');return false}
+ if(k==='化神丹'&&S.realm<4){$('bag-info').textContent='行商只賣給元嬰境修士：化神丹需元嬰後。';sfx('hurt');return false}
+ if(k==='小延壽丹'&&S.realm>=3)c=22;
+ return _buyItem3(k,c)};
+const _useItem3=useItem;
+useItem=function(k){ensureState();if(!(S.bag[k]>0))return false;
+ if(k==='小延壽丹'){
+  if(S.longevityPills>=2){$('bag-info').textContent='此世已服用兩枚延壽丹，藥效不再增加，不扣數量。';sfx('hurt');return false}
+  S.bag[k]--;S.longevityPills++;S.longevityYears+=5;openBag();
+  gainPop(ITEMS.pill,'壽元 +5年（本世延壽'+S.longevityYears+'年）');return true}
+ if(ITEM_KIND[k]==='guardpill'){$('bag-info').textContent=k+' 是護命丹，不可直接服用；修為圓滿按突破，渡劫時自動消耗抵一次致命傷。';sfx('hurt');return false}
+ return _useItem3(k)};
+
+/* ---------- 存檔：自動＋多槽＋版本＋舊檔遷移 ---------- */
+const SAVE_VER=3,SLOT_KEYS={auto:'xiantu-icon-save-auto',1:'xiantu-icon-save-1',2:'xiantu-icon-save-2',3:'xiantu-icon-save-3'};
+function packSave(reason){ensureState();return JSON.stringify({ver:SAVE_VER,ts:Date.now(),reason:reason||'manual',state:S})}
+function readSlot(slot){try{const raw=localStorage.getItem(SLOT_KEYS[slot]);
+ if(!raw&&String(slot)==='1'){const legacy=localStorage.getItem('xiantu-icon-save');
+  if(legacy){const st=JSON.parse(legacy);return{ver:0,ts:0,reason:'legacy',state:st.state||st}}}
+ if(!raw)return null;const p=JSON.parse(raw);
+ if(p&&p.state)return p;return{ver:0,ts:0,reason:'legacy',state:p}}catch(e){return null}}
+function migrateLegacySave(){try{if(localStorage.getItem(SLOT_KEYS[1]))return false;
+ const legacy=localStorage.getItem('xiantu-icon-save');if(!legacy)return false;
+ const st=JSON.parse(legacy);const state=st.state||st;
+ localStorage.setItem(SLOT_KEYS[1],JSON.stringify({ver:SAVE_VER,ts:Date.now(),reason:'legacy-migrated',state}));
+ return true}catch(e){return false}}
+function autoSave(reason){try{localStorage.setItem(SLOT_KEYS.auto,packSave(reason||'auto'));return true}catch(e){return false}}
+saveGame=function(slot){slot=slot||1;try{localStorage.setItem(SLOT_KEYS[slot],packSave('manual'));
+ $('bag-info').textContent='已存入槽位'+slot+'（第'+S.reinc+'世・'+S.name+'・'+REALMS[S.realm]+'・第'+S.day+'日，存檔版本v'+SAVE_VER+'）。';return true}
+ catch(e){$('bag-info').textContent='存檔失敗：'+e.message;return false}};
+loadGame=function(slot){slot=slot||1;const p=readSlot(slot);
+ if(!p||!p.state){$('bag-info').textContent='槽位'+slot+'沒有存檔。';return false}
+ if(p.ver>SAVE_VER){$('bag-info').textContent='存檔版本v'+p.ver+'比遊戲新，無法讀取。';return false}
+ S=p.state;ensureState();
+ if(S.dead){renderDeath();show('death');return true}
+ show('home');renderHome();
+ flavor('讀檔成功：槽位'+slot+'・第'+S.reinc+'世'+S.name+'・'+REALMS[S.realm]+'・第'+S.day+'日'+(p.ver===0?'（舊單槽存檔已相容遷移）':'')+'。');
+ return true};
+deleteSave=function(slot){slot=slot||1;localStorage.removeItem(SLOT_KEYS[slot]);
+ if(String(slot)==='1')localStorage.removeItem('xiantu-icon-save');
+ openBag();$('bag-info').textContent='槽位'+slot+'存檔已刪除。';return true};
+function slotCard(slot,label){const p=readSlot(slot);
+ const info=p&&p.state?('第'+p.state.reinc+'世 '+(p.state.name||'')+'・'+REALMS[p.state.realm||0]+'・第'+(p.state.day||0)+'日'
+   +(p.ts?'・'+new Date(p.ts).toLocaleString():'')+(p.reason==='legacy'||p.reason==='legacy-migrated'?'・舊檔遷移':''))
+  :'空槽';
+ let btns='';
+ if(slot!=='auto')btns+='<button class="btn" onclick="saveGame('+slot+')">💾 存</button>';
+ btns+='<button class="btn" '+(p?'':'disabled')+' onclick="loadGame(\''+slot+'\')">📂 讀</button>'
+  +'<button class="btn" '+(p?'':'disabled')+' onclick="deleteSave(\''+slot+'\')">🗑 刪</button>';
+ return '<div class="card save-card"><img class="item-ic" src="'+ITEMS.book+'"><b style="font-size:16px;margin:0">'+label+'</b>'
+  +'<small>'+info+'</small><div style="display:grid;grid-auto-flow:column;gap:6px;margin-top:8px;clear:both">'+btns+'</div></div>'}
+const _openBag3=openBag;
+openBag=function(){_openBag3();ensureState();
+ if(BAG_TAB==='save'){
+  let html='<div class="tabs">'+[['bag','行囊'],['shop','坊市'],['craft','煉丹調息'],['artifact','法寶'],['save','存檔']]
+   .map(x=>'<button class="btn'+(BAG_TAB===x[0]?' on':'')+'" onclick="bagTab(\''+x[0]+'\')">'+x[1]+'</button>').join('')+'</div>'
+   +'<div class="box" style="margin-top:8px">自動存檔：歷練結束／死亡／突破時自動寫入。手動三槽，存檔版本v'+SAVE_VER+'；舊單槽存檔自動遷移到槽位1。</div>'
+   +slotCard('auto','⏱ 自動存檔')+slotCard(1,'槽位 1')+slotCard(2,'槽位 2')+slotCard(3,'槽位 3');
+  $('bag-list').innerHTML=html}
+ if(BAG_TAB==='artifact'){
+  $('bag-list').innerHTML+='<div class="box" style="margin-top:8px">已裝備的法寶即本命法寶：輪迴時可選擇原物帶走（或改選感悟+4）。目前本命：<b>'+(S.equipped||'尚未裝備')+'</b></div>'}};
+
+/* ---------- 死亡與輪迴傳承 ---------- */
+const DEATH_LABEL={battle:'戰敗重傷',tribulation:'天劫隕落',lifespan:'壽元耗盡'};
+function die(cause){ensureState();if(S.dead)return false;
+ stopJourney();JRUN=false;JCHOICE=null;NAS=null;if(autoT){clearInterval(autoT);autoT=null}
+ S.hp=Math.max(1,S.hp);BST=null;
+ S.dead={cause,age:ageNow(),realm:S.realm,day:S.day,worldDay:worldDayNow()};
+ autoSave('death');renderDeath();show('death');sfx('hurt');return true}
+function maybeDie(){ensureState();if(!S.dead&&ageNow()>=lifespanNow())return die('lifespan');return false}
+function lifeSummaryRows(){const layer=realmLayerNow();
+ return[['死因',DEATH_LABEL[S.dead.cause]+'（享年'+S.dead.age+'歲）'],
+  ['這一世','第'+S.reinc+'世・'+S.name+'・'+REALMS[S.realm]+(layer?' 第'+layer.layer+'/9層':'')],
+  ['宗門／主線',(S.school?SCHOOLS[S.school]:'未拜師')+'・'+CH_NAMES[S.chapter-1]],
+  ['功法／法寶','已學'+S.learned.length+'招・法寶'+S.artifacts.length+'件'+(S.equipped?'（本命 '+S.equipped+'）':'')],
+  ['戰績','勝場'+S.wins+'・歷練'+S.journeys+'趟・本世'+S.day+'日'],
+  ['跨世保留','見聞'+S.knowledge.length+'項・法寶圖紙'+S.blueprints.length+'・目擊'+S.sightings.length
+   +(typeof S.finale==='number'?'・結局'+FINALE[S.finale][0]:'')],
+  ['世界時間','世界第'+worldDayNow()+'日（跨世累積，不重置）']]}
+function renderDeath(){ensureState();if(!S.dead)return;
+ $('death-big').textContent='第'+S.reinc+'世・'+DEATH_LABEL[S.dead.cause];
+ $('death-sub').textContent=S.name+'，'+REALMS[S.realm]+'，享年'+S.dead.age+'歲。境界功法宗門關係重置，見聞與圖紙留下。';
+ $('death-scene').style.backgroundImage='url('+BGS.realm+')';$('death-hero').src=HERO.meditate;
+ $('death-rows').innerHTML=lifeSummaryRows().map((r,i)=>'<div class="row" style="animation-delay:'+(i*.22)+'s"><span>'+r[0]+'</span><b>'+r[1]+'</b></div>').join('');
+ const soul=S.equipped||S.artifacts[0]||null;
+ $('death-btns').innerHTML='<div class="dir-grid">'
+  +'<button class="card icard" '+(soul?'':'disabled style="opacity:.55"')+' onclick="chooseInherit(\'soulbound\')"><img src="'+ITEMS.sword+'"><span><b>本命法寶原物帶走</b><small>'+(soul?soul+' 直接承襲到下一世':'這一世沒有法寶可帶')+'</small></span></button>'
+  +'<button class="card icard" onclick="chooseInherit(\'insight\')"><img src="'+ITEMS.book+'"><span><b>感悟 +4</b><small>前世法寶留在遺藏，下一世開局感悟+4</small></span></button></div>'}
+function chooseInherit(mode){ensureState();if(!S.dead)return false;
+ const soul=S.equipped||S.artifacts[0]||null;
+ if(mode==='soulbound'&&!soul)return false;
+ const keep={knowledge:S.knowledge.slice(),blueprints:S.blueprints.slice(),sightings:S.sightings.slice(),
+  legacy:S.legacy.concat([{life:S.reinc,name:S.name,age:S.dead.age,realm:REALMS[S.realm],
+   cause:DEATH_LABEL[S.dead.cause],worldDay:worldDayNow()}]),
+  finale:(typeof S.finale==='number')?S.finale:null,worldBase:worldDayNow(),wins:0};
+ const oldLife=S.reinc;S.reinc=oldLife+1;
+ resetLife();BST=null;foe=null;J=null;JCHOICE=null;
+ S.knowledge=keep.knowledge;S.blueprints=keep.blueprints;S.sightings=keep.sightings;
+ S.legacy=keep.legacy;if(keep.finale!==null)S.finale=keep.finale;
+ S.worldBase=keep.worldBase;S.name=(S.reinc%2===1)?'沈無塵':'林雲生';
+ S.dead=null;S.longevityYears=0;S.longevityPills=0;S.homeTier=0;S.wins=0;S.journeys=0;
+ S.nascent={phase:'dormant',attempts:0,lastDay:null};S.soulbound=null;
+ if(mode==='soulbound'){S.artifacts=[soul];S.equipped=soul;S.soulbound=soul;
+  S.inheritedNote='本命法寶「'+soul+'」原物帶走'}
+ else{S.artifacts=[];S.equipped=null;S.insight+=4;S.inheritedNote='傳承感悟 +4'}
+ ensureState();autoSave('reincarnate');show('fate');drawFate();
+ flashBig('第'+S.reinc+'世・'+S.name);return true}
+
+/* ---------- 天劫生存戰 ---------- */
+const TRIB_PILL={2:'築基丹',3:'結金丹',4:'凝嬰丹',5:'化神丹'};
+const TRIB_WAVES={2:3,3:3,4:4,5:5};
+function tribPrep(){ensureState();const target=S.realm+1,pill=TRIB_PILL[target],waves=TRIB_WAVES[target];
+ const have=S.bag[pill]||0,atk=16+target*9;
+ $('trib-title').textContent='渡劫・'+REALMS[target];
+ $('trib-scene').style.backgroundImage='url('+BGS.battle+')';
+ $('trib-hero').src=HERO.defense;$('trib-evt').src=BEAST_IMGS[17];
+ $('trib-box').innerHTML='<b>⚡ '+waves+'重天雷將至</b>（天雷攻擊 '+atk+'，逐重加重，第2、4重為狂雷）<br>'
+  +'天雷<b>不可擊敗、不可暈、不可毒</b>，只能護架、療傷、護體撐完'+waves+'重。耗時3日，需氣血≥30（目前 '+S.hp+'/'+S.maxhp+'）。<br>'
+  +'護命丹 <b>'+pill+' x'+have+'</b>：備丹雷威減輕且抵一次致命傷（氣血回到8），有丹可退劫；無丹硬闖雷威更重、<b>不可退</b>，隕落就輪迴。'
+  +'<details class="fold"><summary>📋 準備清單（展開）</summary><div class="box">'
+  +'護體符 x'+(S.bag['護體符']||0)+'・回春丹 x'+(S.bag['回春丹']||0)+'・草藥膏 x'+(S.bag['草藥膏']||0)
+  +'・小回靈丹 x'+(S.bag['小回靈丹']||0)+'<br>本命法寶：'+(S.equipped||'未裝備（護身法寶可擋雷，攻擊法寶無效）')
+  +'<br>護體／療傷功法：'+(S.loadout.filter(n=>{const k=SKILLS.find(x=>x.name===n);
+     return k&&['guard','counter','barrier','heal','qi'].includes(k.kind)}).join('、')||'未配置')
+  +'<br>護命丹取得：坊市（築基丹10／凝嬰丹16／化神丹24靈石）或煉丹分頁照配方煉製（結金丹只能煉）。</div></details>';
+ $('trib-btns').innerHTML=
+  '<button class="big-btn big-orange" '+(have>0&&S.hp>=30?'':'disabled')+' onclick="startTribulation(true)">🛡️ 備丹護命渡劫（消耗'+pill+'x1）</button>'
+  +'<button class="big-btn big-blue" '+(S.hp>=30?'':'disabled')+' onclick="startTribulation(false)">⚡ 無丹硬闖天雷（不可退）</button>'
+  +'<button class="btn" style="width:100%;margin-top:9px;padding:13px" onclick="show(\'home\');renderHome()">先回去準備（煉丹／休養／買符）</button>';
+ show('trib');return true}
+function startTribulation(hasPill){ensureState();const target=S.realm+1;
+ if(target<2||target>5)return false;
+ if(S.hp<30){flavor('渡天雷至少需30氣血，請先休養。');show('home');renderHome();return false}
+ const pill=TRIB_PILL[target];
+ if(hasPill&&!(S.bag[pill]>0))return false;
+ S.day+=3;
+ if(ageNow()>=lifespanNow()){die('lifespan');return false}
+ if(hasPill)S.bag[pill]--;
+ foe={name:REALMS[target]+'天雷',realm:'天劫生存戰・'+TRIB_WAVES[target]+'重',hp:1000,maxhp:1000,
+  atk:16+target*9,tier:2,idx:17,loot:''};
+ round=1;guarding=false;
+ BST={shield:0,poison:0,burn:0,weaken:0,barrier:0,focus:0,stun:false,artCd:0,itemMode:false,
+  trib:{target,waves:TRIB_WAVES[target],pill:!!hasPill,protection:hasPill?1:0},
+  style:'ancient',specialty:null,intent:'attack',cds:{},basicStreak:0,lastAct:null,
+  playerPoison:0,playerSeal:0,playerFreeze:false,freezeImm:0,stunUntil:0};
+ setHeroAnim('defense');
+ $('b-foepanel').style.backgroundImage='url('+BGS.battle+')';
+ $('b-mepanel').style.backgroundImage='url('+BGS.battle+')';
+ $('b-foeimg').src=BEAST_IMGS[17];
+ $('b-foename').textContent='⚡ '+foe.name;$('b-foerealm').textContent=foe.realm;
+ $('b-merealm').textContent=REALMS[S.realm];
+ document.querySelector('#scr-battle .panel.me .pname').textContent=S.name;
+ battleLog('雷劫降臨：'+TRIB_WAVES[target]+'重天雷即將落下。撐完就是'+REALMS[target]+'，'
+  +(hasPill?'護命丹可抵一次致命傷。':'沒有護命丹，雷威更重，不可退。'));
+ renderBattle();renderBattleBtns();show('battle');flashBig('⚡ 天劫降臨');return true}
+function tribSuccess(){const t=BST.trib,oldMax=S.maxhp;
+ S.realm=t.target;S.exp=0;S.maxhp=RHP[S.realm];
+ S.hp=Math.min(S.maxhp,S.hp+S.maxhp-oldMax);
+ S.maxmp=RQI[S.realm];S.mp=Math.min(S.maxmp,S.mp+6);
+ S.stage=Math.min(3,S.realm-1);
+ if(S.realm===4&&S.nascent.phase==='dormant')S.nascent.phase='ready';
+ addKnowledge('渡'+REALMS[S.realm]+'天劫見聞');
+ autoSave('breakthrough');
+ $('s-hero').src=HERO.victory;$('s-chest').src=ITEMS.pill;
+ $('s-big').textContent='渡劫成功！';
+ $('s-sub').textContent='撐過'+t.waves+'重天雷，踏入'+REALMS[S.realm]+'。';
+ $('s-scene').style.backgroundImage='url('+BGS.realm+')';
+ $('s-rows').innerHTML=[['境界',REALMS[S.realm]],['氣血上限',S.maxhp],['靈力上限',S.maxmp],
+  ['壽元',lifespanNow()+'年'],['自動存檔','已寫入']]
+  .map((r,i)=>'<div class="row" style="animation-delay:'+(i*.28)+'s"><span>'+r[0]+'</span><b>'+r[1]+'</b></div>').join('');
+ S.returnTo=null;BST=null;show('settle');flashBig('⚡ 突破'+REALMS[S.realm]+'！');return true}
+
+/* ---------- 元神試煉（簡化版：明示前兆三異象） ---------- */
+const NAS_SIGNS=[['亂念侵神','念頭如潮亂湧——穩住元神最對症','steady'],
+ ['心魔碎念','碎念纏繞不散——引導念頭歸位最對症','guide'],
+ ['元神破罡','罡氣裂口擴大——爆發衝破最對症','surge']];
+let NAS=null;
+function openNascent(){ensureState();
+ if(S.realm<4){flavor('元神試煉需元嬰境後。');return false}
+ if(S.nascent.phase==='cleared'){flavor('本世元神試煉已通過，感悟已入體。');return false}
+ if(S.hp<20){flavor('迎接元神試煉前氣血至少20，請先養傷。');return false}
+ if(S.nascent.lastDay!==null&&S.day-S.nascent.lastDay<7){
+  flavor('元神試煉受挫後須休整至少7日，還差'+(7-(S.day-S.nascent.lastDay))+'日。');return false}
+ S.day+=3;S.nascent.attempts++;
+ NAS={step:0,score:0};
+ $('nas-scene').style.backgroundImage='url('+BGS.sect+')';$('nas-hero').src=HERO.meditate;
+ renderNascent();show('nascent');maybeDie();return true}
+function renderNascent(){if(!NAS)return;
+ const sign=NAS_SIGNS[(S.nascent.attempts*7+NAS.step*2+S.reinc)%3];
+ $('nas-box').innerHTML='<b>第'+(NAS.step+1)+'／3異象：'+sign[0]+'</b><br>'+sign[1]
+  +'<br><small>至少化解兩種才算通過；通過感悟+4、靈力+4。應對耗氣血：穩住-1／引導-2／爆發-3。</small>';
+ $('nas-btns').innerHTML=[['steady','🧘 穩住元神'],['guide','🌀 引導念頭'],['surge','⚡ 爆發衝破']]
+  .map(m=>'<button class="btn" style="padding:14px" onclick="nascentStep(\''+m[0]+'\')">'+m[1]+'</button>').join('')}
+function nascentStep(move){if(!NAS)return false;
+ const sign=NAS_SIGNS[(S.nascent.attempts*7+NAS.step*2+S.reinc)%3];
+ const correct=move===sign[2];
+ if(correct)NAS.score++;
+ S.hp=Math.max(1,S.hp-({steady:1,guide:2,surge:3}[move]||1));
+ NAS.step++;
+ if(NAS.step<3){renderNascent();
+  $('nas-box').innerHTML+='<br><b>'+(correct?'穩住元神，化解異象。':'念頭失控，元神有所損傷。')+'</b>';
+  return true}
+ const cleared=NAS.score>=2;S.nascent.lastDay=S.day;NAS=null;
+ if(cleared){S.nascent.phase='cleared';S.insight+=4;S.mp=Math.min(S.maxmp,S.mp+4);
+  addKnowledge('元神試煉見聞');autoSave('nascent');
+  show('home');renderHome();flashBig('🧠 元神試煉通過');
+  flavor('元神試煉通過：感悟+4、靈力+4，見聞已跨世保留。')}
+ else{S.hp=Math.max(1,S.hp-8);S.exp=Math.max(0,S.exp-3);
+  show('home');renderHome();flavor('元神試煉失利：氣血額外-8、修為-3。休整7日後可再挑戰。')}
+ maybeDie();return true}
+
+/* ---------- 居所休養與升級 ---------- */
+const HOMES3=[{name:'簡陋居所',heal:12,fee:1},{name:'青溪小院',heal:18,fee:1},{name:'聚靈洞府',heal:26,fee:0}];
+const HOME_COSTS3=[{ore:2,silver:8,days:3},{ore:3,silver:15,days:7}];
+function openResidence(){ensureState();const h=HOMES3[S.homeTier];
+ $('home-title').textContent=h.name;
+ $('home-scene').style.backgroundImage='url('+BGS.home+')';$('home-hero').src=HERO.meditate;
+ const qiGain=S.sensed?Math.min(S.maxmp-S.mp,Math.max(1,Math.ceil(S.maxmp*.4))):0;
+ let html='<b>'+h.name+'</b>（青溪鎮固定居所）<br>休養3日・銀兩'+h.fee
+  +'：氣血最多+'+h.heal+'、靈力+'+qiGain+'（目前氣血 '+S.hp+'/'+S.maxhp+'・靈力 '+S.mp+'/'+S.maxmp+'・銀兩 '+S.silver+'）';
+ if(S.place!=='town')html+='<br><b style="color:#943F2D">你不在青溪鎮，外地請先返回再休養。</b>';
+ $('home-box').innerHTML=html;
+ let btns='<button class="big-btn big-blue" onclick="homeRest()">🏡 休養（3日・銀兩'+h.fee+'）</button>';
+ if(S.homeTier<2){const c=HOME_COSTS3[S.homeTier];
+  btns+='<button class="big-btn big-orange" onclick="homeUpgrade()">⬆️ 升級'+HOMES3[S.homeTier+1].name
+   +'（青紋礦x'+c.ore+'・銀兩'+c.silver+'・'+c.days+'日）</button>'}
+ else btns+='<div class="box" style="margin-top:9px">居所已達最高級：聚靈洞府休養免銀兩。</div>';
+ $('home-btns').innerHTML=btns;show('residence');return true}
+function homeRest(){ensureState();const h=HOMES3[S.homeTier];
+ if(S.place!=='town'){$('home-box').innerHTML+='<br><b>固定居所在青溪鎮，請先返回。</b>';sfx('hurt');return false}
+ const qiGain=S.sensed?Math.min(S.maxmp-S.mp,Math.max(1,Math.ceil(S.maxmp*.4))):0;
+ if(S.hp>=S.maxhp&&qiGain<=0){$('home-box').innerHTML+='<br><b>氣血與靈力已滿，無須付費休養。</b>';return false}
+ if(S.silver<h.fee){$('home-box').innerHTML+='<br><b>銀兩不足，請先取得銀兩。</b>';sfx('hurt');return false}
+ S.day+=3;S.silver-=h.fee;
+ const healed=Math.min(h.heal,S.maxhp-S.hp);S.hp+=healed;S.mp+=qiGain;
+ openResidence();gainPop(ITEMS.pill,'休養 氣血+'+healed+' 靈力+'+qiGain);
+ maybeDie();return true}
+function homeUpgrade(){ensureState();if(S.homeTier>=2)return false;
+ const c=HOME_COSTS3[S.homeTier];
+ if(S.place!=='town'){$('home-box').innerHTML+='<br><b>升級居所必須回到青溪鎮。</b>';return false}
+ if(S.homeTier===1&&!S.sensed){$('home-box').innerHTML+='<br><b>聚靈洞府需先完成感氣。</b>';return false}
+ if(S.silver<c.silver||(S.bag['青紋礦']||0)<c.ore){
+  $('home-box').innerHTML+='<br><b>材料不足：需青紋礦x'+c.ore+'、銀兩'+c.silver+'。</b>';sfx('hurt');return false}
+ S.day+=c.days;S.silver-=c.silver;S.bag['青紋礦']-=c.ore;S.homeTier++;
+ openResidence();flashBig('🏡 '+HOMES3[S.homeTier].name);maybeDie();return true}
+
+/* ---------- 戰鬥：意圖／出招表／專長／冷卻 ---------- */
+const BATTLE_PATTERNS3={brute:['attack','attack','heavy','guard'],
+ hunter:['attack','heavy','attack','guard'],guardian:['guard','attack','heavy','attack'],
+ duelist:['attack','guard','heavy','attack'],ancient:['attack','guard','heavy','attack']};
+const SPECIALTY3={'鐵背妖猿':'counter','毒甲蠍王':'poison','玄冰蛟影':'freeze','噬魂鬼將':'seal'};
+const SPECIALTY_LABEL={counter:'反擊識破',poison:'毒術',freeze:'冰封',seal:'封術'};
+function styleFor(f){if(f.tier===2)return'ancient';
+ return['brute','hunter','guardian','duelist'][Math.abs(f.idx||0)%4]}
+function intentFor(r){if(BST&&BST.trib)return(r===2||r===4)?'heavy':'attack';
+ if(BST&&['poison','freeze','seal'].includes(BST.specialty)&&r%4===2)return'cast_'+BST.specialty;
+ return BATTLE_PATTERNS3[BST.style][(r-1)%4]}
+function intentLabel(){if(!BST||!foe)return'';
+ const it=BST.intent;
+ if(BST.trib)return it==='heavy'?'🔥 狂雷轟頂（第'+round+'/'+BST.trib.waves+'重）':'⚡ 天雷降世（第'+round+'/'+BST.trib.waves+'重）';
+ if(it==='heavy')return'🔥 蓄力重擊！預計 '+(foe.atk*2+3)+' 傷，護架可擋要害';
+ if(it==='guard')return'🛡️ 守勢：本回合減傷，破防招式可穿';
+ if(it==='cast_poison')return'☠️ 毒術前兆：護架或護盾可擋';
+ if(it==='cast_freeze')return'❄️ 冰封前兆：護架或護盾可擋， 中招會失去一次行動';
+ if(it==='cast_seal')return'🔒 封術前兆：護架或護盾可擋， 中招封功法2回合';
+ return'⚔️ 攻擊：預計 '+foe.atk+' 傷'}
+function skillCdOf(k){return(k.kind==='stun'||k.kind==='barrier')?3:
+ ['poison','weaken','burn','heal','qi'].includes(k.kind)?2:0}
+const _startBattle3=startBattle;
+startBattle=function(idx){_startBattle3(idx);ensureState();
+ BST.style=styleFor(foe);BST.specialty=SPECIALTY3[foe.name]||null;
+ BST.cds={};BST.basicStreak=0;BST.lastAct=null;BST.playerPoison=0;BST.playerSeal=0;
+ BST.playerFreeze=false;BST.freezeImm=0;BST.stunUntil=0;BST.intent=intentFor(1);
+ document.querySelector('#scr-battle .panel.me .pname').textContent=S.name;
+ if(BST.specialty)battleLog($('b-log').innerHTML+'<br>⚠ 專長：'+SPECIALTY_LABEL[BST.specialty]+'。看敵方意圖再出手。');
+ renderBattle();renderBattleBtns()};
+const _renderBattle3=renderBattle;
+renderBattle=function(){if(!foe||!BST)return;_renderBattle3();
+ $('b-foestats').innerHTML+='<div class="intent-line">意圖 '+intentLabel()+'</div>'
+  +(BST.specialty?'<br>專長 '+SPECIALTY_LABEL[BST.specialty]:'');
+ const st=[];
+ if(BST.shield)st.push('護盾 '+BST.shield);
+ if(BST.playerPoison>0)st.push('☠️中毒'+BST.playerPoison+'回合');
+ if(BST.playerSeal>0)st.push('🔒封脈'+BST.playerSeal+'回合');
+ if(BST.trib)st.push('護命 '+(BST.trib.protection?'尚存':'已耗盡'));
+ if(st.length)$('b-mestats').innerHTML+='<br>'+st.join('　')};
+renderBattleBtns=function(){ensureState();if(BST){BST.cds=BST.cds||{};BST.intent=BST.intent||'attack'}
+ const usable=SKILLS.filter(k=>S.loadout.includes(k.name)&&S.learned.includes(k.name));
+ const art=S.equipped&&ART12[S.equipped];const cd=BST?(BST.artCd||0):0;
+ const trib=BST&&BST.trib;
+ $('b-btns').innerHTML='<button class="btn" onclick="fight(\'atk\')">'+(trib?'普攻✕':'普攻')+'</button>'
+  +'<button class="btn" onclick="fight(\'def\')">護架</button>'
+  +'<button class="btn" onclick="toggleBattleItems()">物品</button>'
+  +'<button class="btn" '+(art&&cd<=0?'':'disabled')+' onclick="useArtifact()">法寶'+(cd>0?'('+cd+')':'')+'</button>'
+  +'<button class="btn" onclick="flee()">'+(trib?(BST.trib.protection?'退劫':'不可退'):'退走')+'</button>'
+  +'<button class="btn" onclick="autoBattle(\'atk\')">搶攻</button>'
+  +'<button class="btn" onclick="autoBattle(\'def\')">固守</button>'
+  +'<button class="btn" disabled>'+(art?S.equipped:'無法寶')+'</button>';
+ if(BST&&BST.itemMode){const items=battleItems();
+  $('b-skills').innerHTML='<div class="sec" style="margin:8px 0 4px">選物品使用（符籙也在這）</div><div class="icard-grid">'
+  +(items.length?items.map(k=>'<button class="card icard" onclick="useBattleItem(\''+k+'\')"><img src="'+itemIcon(k)
+   +'"><span><b>'+k+' x'+S.bag[k]+'</b><small>'+(ITEM_DESC[k]||'')+'</small></span></button>').join('')
+   :'<div class="box">沒有丹藥或符籙。</div>')+'</div>'
+  +'<button class="btn" style="margin-top:8px;padding:10px 18px" onclick="toggleBattleItems()">返回功法</button>';return}
+ $('b-skills').innerHTML='<div class="sec" style="margin:8px 0 4px">已配置功法（點招施放）</div>'
+ +(usable.length?usable.map(k=>{const af=affinityOf(k);const left=Math.max(0,(BST.cds[k.name]||0)-round);
+   const sealed=BST.playerSeal>0;
+   return'<button class="btn" style="margin:3px;padding:9px 12px" '
+   +((S.mp<k.qi||left>0||sealed)?'disabled':'')+' onclick="castSkill(\''+k.name+'\')">'+k.name
+   +'<small> 靈力'+k.qi+(af>1?' ×'+af.toFixed(2):'')+(left>0?' 冷卻'+left:'')+(sealed?' 封脈':'')+'</small></button>'}).join('')
+  :'<div class="box">尚未配置功法，只能普攻護架。感氣學青雲訣後到功法閣配置。</div>')};
+function guardCutApply(d,pierce){if(BST&&BST.intent==='guard'&&!pierce&&!(BST&&BST.trib)){
+ const cut=Math.max(7,Math.floor(foe.maxhp/8));return Math.max(0,d-cut)}return d}
+function frozenCheck(){if(BST&&BST.playerFreeze){BST.playerFreeze=false;BST.freezeFollow=true;
+  battleLog('❄️ 你被冰封，這次行動失效！');round++;endTurn();return true}return false}
+fight=function(kind){ensureState();if(!foe||!BST||S.dead)return;
+ if(kind==='item'){toggleBattleItems();return}
+ if(frozenCheck())return;
+ if(BST.trib&&kind==='atk'){battleLog('⚡ 天雷不可被擊敗，普攻無效。請護架、療傷或護體撐過這一重。');sfx('hurt');return}
+ BST.lastAct=kind;BST.basicStreak=kind==='atk'?Math.min(6,BST.basicStreak+1):0;
+ if(kind==='def'){guarding=true;let sh=10+Math.floor(S.footwork/2);
+  if(BST.intent==='heavy'&&!BST.trib){sh+=foe.atk;BST.focus=Math.max(BST.focus,1)}
+  BST.shield+=sh;setHeroAnim('defense');
+  battleLog('穩住架勢，護盾 +'+sh+(BST.intent==='heavy'?'。看準蓄力護住要害，下一次傷害功法蓄勢反攻。':'。'));
+  round++;endTurn();return}
+ let d=5+Math.floor(S.power/7)+S.realm*2+tbonus('attack');
+ d=guardCutApply(d,false);foe.hp-=d;setHeroAnim('attack');hitFoe(d);
+ battleLog('以凡武出手，'+foe.name+'受擊後退半步。<br><span style="color:#943F2D">造成 '+d+' 點傷害！</span>'
+  +(BST.basicStreak>=3?'<br>⚠ 連續普攻已被看穿節奏，敵方反擊會更痛。':''));
+ round++;endTurn()};
+castSkill=function(name){ensureState();const k=SKILLS.find(x=>x.name===name);if(!k||!BST)return;
+ if(!S.learned.includes(name)||!S.loadout.includes(name)){battleLog('尚未學會或未配置「'+name+'」，不能施放。');return}
+ if(frozenCheck())return;
+ if(BST.playerSeal>0){battleLog('🔒 經脈遭封鎖，暫時不能施展功法（剩'+BST.playerSeal+'回合）。');sfx('hurt');return}
+ if(BST.trib&&!['guard','counter','barrier','heal','qi'].includes(k.kind)){
+  battleLog('⚡ 天雷不能被攻擊、擊暈或下毒，必須以護體、療傷及回靈功法生存。');sfx('hurt');return}
+ const left=(BST.cds[name]||0)-round;
+ if(left>0){battleLog(name+'仍在冷卻，剩'+left+'回合。');return}
+ if(S.mp<k.qi){battleLog('靈力不足，'+name+'需'+k.qi+'。');return}
+ if(k.kind==='stun'&&round<BST.stunUntil){battleLog('敵人剛遭控場，暫時免疫再次暈眩。');return}
+ S.mp-=k.qi;BST.lastAct='skill';BST.basicStreak=0;
+ const cd=skillCdOf(k);if(cd)BST.cds[name]=round+cd+1;
+ if(k.kind==='stun')BST.stunUntil=round+4;
+ const af=affinityOf(k),power=Math.floor(S.power/6)+S.realm*2;
+ let d=0,txt='施放'+name+(af>1?'（親和×'+af.toFixed(2)+'）':'')+'。';
+ setHeroAnim(['attack','chain','pierce','heavy'].includes(k.kind)?'attack':'cast');
+ switch(k.kind){
+  case'attack':case'pierce':d=Math.round((k.base+power)*af);break;
+  case'chain':{const hit=Math.round((5+Math.floor(power/3))*af);d=hit*3;txt+='連斬三次，每斬'+hit+'。';break}
+  case'heavy':d=Math.round((k.base+power+(BST.weaken>0?6:0))*af);break;
+  case'stun':d=Math.round((k.base+power)*af);BST.stun=true;txt+='打斷敵方一次行動。';break;
+  case'poison':d=Math.round(k.base*af);BST.poison=3;txt+='施加三回合毒傷。';break;
+  case'weaken':d=Math.round(k.base*af);BST.weaken=3;txt+='敵方接下來三次攻勢減弱。';break;
+  case'burn':d=Math.round(k.base*af);BST.burn=3;txt+='點燃三回合灼傷。';break;
+  case'barrier':{const g=Math.round(k.base*af);BST.shield+=g;BST.barrier=2;txt+='護陣護盾 +'+g+'。';break}
+  case'focus':BST.focus=1;txt+='下一招傷害功法額外增傷。';break;
+  case'drain':d=Math.round((k.base+power)*af);break;
+  case'guard':{const g=Math.round((k.base+Math.floor(S.footwork/3))*af);BST.shield+=g;txt+='護體護盾 +'+g+'。';break}
+  case'counter':{const g=Math.round(k.base*af);BST.shield+=g;d=BST.trib?0:6;txt+='護盾 +'+g+(BST.trib?'。':'，反震6。');break}
+  case'heal':{const g=Math.min(Math.round(k.base*af),S.maxhp-S.hp);S.hp+=g;txt+='恢復'+g+'氣血。';break}
+  case'qi':{const g=Math.min(k.base,S.maxmp-S.mp);S.mp+=g;txt+='恢復'+g+'靈力。';break}
+  default:d=Math.round((k.base+power)*af)}
+ if(BST.focus&&d>0&&k.kind!=='focus'){d+=6;BST.focus=0;txt+='聚勢增傷+6。'}
+ if(d>0&&!BST.trib){d=guardCutApply(d,k.kind==='pierce');foe.hp-=d;hitFoe(d);
+  txt+='<br><span style="color:#943F2D">造成 '+d+' 點傷害！</span>';
+  if(k.kind==='drain'){const g=Math.floor(d*.3);S.hp=Math.min(S.maxhp,S.hp+g);txt+='吸取氣血 +'+g+'。'}}
+ battleLog(txt);round++;endTurn()};
+useBattleItem=function(k){ensureState();if(!(S.bag[k]>0)||!BST)return;
+ if(frozenCheck())return;
+ if(BST.trib&&!['草藥膏','回春丹','小回靈丹','聚靈丹','護體符'].includes(k)){
+  battleLog('⚡ 天雷不可被傷害或控場，只能使用回血、回靈與護身物品。');sfx('hurt');return}
+ if(k==='定身符'&&round<BST.stunUntil){battleLog('敵人剛遭控場，短時間具有定身抗性，符籙不扣。');return}
+ BST.itemMode=false;S.bag[k]--;BST.lastAct='item';BST.basicStreak=0;let txt='';
+ if(k==='草藥膏'){const g=Math.min(salveHeal(),S.maxhp-S.hp);S.hp+=g;txt='服下草藥膏，氣血 +'+g}
+ else if(k==='回春丹'){const g=Math.min(25,S.maxhp-S.hp);S.hp+=g;txt='服下回春丹，氣血 +'+g}
+ else if(k==='小回靈丹'){const g=Math.min(12,S.maxmp-S.mp);S.mp+=g;txt='服下小回靈丹，靈力 +'+g}
+ else if(k==='聚靈丹'){const g=Math.min(30,S.maxmp-S.mp);S.mp+=g;txt='服下聚靈丹，靈力 +'+g}
+ else{const spec={'爆炎符':[16,'fire'],'雷擊符':[15,'metal'],'毒霧符':[8,'wood'],
+   '蝕骨毒符':[12,'wood'],'定身符':[5,'metal'],'護體符':[20,'earth']}[k];
+  if(k==='護體符'){BST.shield+=20;BST.barrier=2;txt='施放護體符，護盾 +20、護障2回合'}
+  else{let d=spec[0]+(k.includes('毒')?Math.floor(rootBonusEl(spec[1])/2):rootBonusEl(spec[1]))
+   +tbonus('talisman')+(spec[1]==='metal'?tbonus('thunder'):spec[1]==='fire'?tbonus('fire'):0);
+   if(BST.poison>0&&k.includes('毒')){d+=4;txt='連續毒勢+4。'}
+   d=guardCutApply(d,k==='雷擊符');foe.hp-=d;hitFoe(d);
+   txt+='施放'+k+'，造成 '+d+' 點傷害！';
+   if(k.includes('毒')){BST.poison=3;txt+='敵方中毒3回合。'}
+   if(k==='定身符'){BST.stun=true;BST.stunUntil=round+4;txt+='打斷敵方一次行動。'}}}
+ battleLog(txt);round++;endTurn()};
+useArtifact=function(){ensureState();const name=S.equipped,a=ART12[name];
+ if(!name||!a||!BST||(BST.artCd||0)>0)return;
+ if(frozenCheck())return;
+ if(BST.trib&&name==='精金飛劍'){battleLog('⚡ 攻擊法寶無法擊敗天雷，渡劫請使用護身或輔助法寶。');sfx('hurt');return}
+ BST.artCd=a.cd;BST.lastAct='artifact';BST.basicStreak=0;
+ let txt='驅使'+name+'。';
+ const shieldBonus=((S.roots||[]).includes('earth')?7:0)+tbonus('artifactShield');
+ if(name==='精金飛劍'){const d=a.base+Math.floor(S.power/8)+tbonus('artifact');
+  foe.hp-=d;hitFoe(d);txt+='破防直擊，造成 '+d+' 點傷害！'}
+ else if(name==='玄龜護鏡'){BST.shield+=a.base+shieldBonus;BST.barrier=2;
+  txt+='護盾 +'+(a.base+shieldBonus)+'、護障2回合。'}
+ else if(name==='聚靈葫蘆'){BST.shield+=a.base+shieldBonus;
+  const g=Math.min(12,S.maxmp-S.mp);S.mp+=g;txt+='護盾 +'+(a.base+shieldBonus)+'、靈力 +'+g+'。'}
+ else{BST.shield+=a.base+shieldBonus;if(!BST.trib)BST.weaken=3;
+  txt+='護盾 +'+(a.base+shieldBonus)+(BST.trib?'。':'、敵攻勢減弱3回合。')}
+ setHeroAnim('cast');battleLog(txt);round++;endTurn()};
+counter=function(){setTimeout(()=>{if(!foe||!BST||S.dead)return;
+ if(BST.artCd>0)BST.artCd--;
+ const logTail=$('b-log').innerHTML.split('<br>').slice(1).join('<br>');
+ /* 天劫結算 */
+ if(BST.trib){const t=BST.trib,wave=round-1,intent=BST.intent;
+  const ward=BST.barrier>0?6:0;if(BST.barrier>0)BST.barrier--;
+  const strike=Math.max(1,foe.atk+(wave-1)*10+(intent==='heavy'?22:0)+(t.pill?0:18)-(t.pill?12:0));
+  const defense=Math.min(48,BST.shield+ward)+Math.min(8,tbonus('guard'))
+   +(((S.roots||[]).includes('earth'))?2:0);
+  const injury=Math.max(1,strike-defense);
+  BST.shield=0;guarding=false;
+  S.hp-=injury;
+  const m=$('b-meimg');m.src=HERO.hurt;sfx('hurt');setTimeout(()=>setHeroAnim(),700);
+  m.classList.remove('hit');void m.offsetWidth;m.classList.add('hit');
+  dmg('-'+injury,320,440,'#943F2D');
+  let note='第'+wave+'/'+t.waves+'重天雷：'+(intent==='heavy'?'狂雷轟頂':'天雷降世')
+   +'，雷傷 '+injury+'（雷威'+strike+'－防禦'+defense+'）。';
+  if(S.hp<=0){
+   if(t.protection>0){t.protection--;S.hp=8;
+    note+='<br>🛡️ 護命丹保住元神，氣血勉強回到8；下一次致命雷擊仍會隕落。'}
+   else{battleLog(logTail+'<br>'+note+'<br>⚡ 天雷隕落，此世結束。');
+    renderBattle();setTimeout(()=>die('tribulation'),900);return}}
+  battleLog(logTail+'<br>'+note+' 剩餘氣血 '+S.hp+'。');
+  if(wave>=t.waves){renderBattle();setTimeout(tribSuccess,800);return}
+  BST.intent=intentFor(round);renderBattle();renderBattleBtns();return}
+ if(foe.hp<=0)return;
+ /* 玩家中毒 */
+ let dotNote='';
+ if(BST.playerPoison>0){const dot=Math.min(3,Math.max(0,S.hp-1));
+  S.hp-=dot;BST.playerPoison--;dotNote='☠️ 毒勢侵蝕，氣血-'+dot+'。'}
+ if(BST.stun){BST.stun=false;guarding=false;
+  battleLog(logTail+(dotNote?'<br>'+dotNote:'')+'<br>'+foe.name+'被打斷，失去行動。');
+  BST.intent=intentFor(round);renderBattle();renderBattleBtns();return}
+ const intent=BST.intent;let note='',incoming=0;
+ const casting=intent.startsWith('cast_');
+ if(BST.freezeFollow){BST.freezeFollow=false;BST.freezeImm=2;
+  incoming=Math.ceil(foe.atk/2);note='❄️ 冰封未解，敵人趁勢逼近。'}
+ else if(casting){
+  if(guarding||BST.shield>0)note='你以護體罡氣擋下敵人的狀態術。';
+  else if(intent==='cast_poison'){BST.playerPoison=3;note='☠️ 毒霧滲入經脈！你中毒了，持續3回合。'}
+  else if(intent==='cast_seal'){BST.playerSeal=2;BST.sealAppliedRound=round;
+   note='🔒 經脈被封鎖！接下來2個行動回合不能使用功法。'}
+  else if(BST.freezeImm>0)note='寒霜被殘留的抗冰護脈擋下，沒有再次冰封。';
+  else{BST.playerFreeze=true;note='❄️ 寒霜沿經脈凝結，你被冰封，下一次行動失效！'}}
+ else if(intent==='guard'){
+  if(BST.specialty==='counter'&&BST.lastAct==='atk'&&BST.basicStreak>=3){
+   incoming=Math.ceil(foe.atk/2)+3;note='識破你反覆的普攻，趁守勢反震！'}
+  else note='敵人本回合採取守勢。'}
+ else{incoming=intent==='heavy'?foe.atk*2+3:foe.atk;
+  if(BST.basicStreak>=3)incoming+=Math.min(8,(BST.basicStreak-2)*3)}
+ if(BST.weaken>0&&incoming>0){BST.weaken--;incoming=Math.max(1,incoming-4)}
+ let back=incoming
+  -tbonus('guard')-(intent==='heavy'?tbonus('heavyGuard')+(((S.roots||[]).includes('earth'))?2:0):tbonus('normalGuard'))
+  -(S.variantRoot==='wind'?2:0)-Math.floor((S.physique||0)/2)-((S.footwork||0)>=3?1:0);
+ back=Math.max(0,back);
+ if(BST.shield>0){const ab=Math.min(BST.shield,back);BST.shield-=ab;back-=ab}
+ if(BST.barrier>0){BST.barrier--;back=Math.ceil(back/2)}
+ if(guarding){back=Math.ceil(back/3);guarding=false}
+ S.hp-=back;
+ const m=$('b-meimg');if(back>0){m.src=HERO.hurt;sfx('hurt');setTimeout(()=>setHeroAnim(),700)}
+ m.classList.remove('hit');void m.offsetWidth;m.classList.add('hit');
+ dmg('-'+back,320,440,'#943F2D');
+ battleLog(logTail+(dotNote?'<br>'+dotNote:'')+'<br>'+foe.name
+  +(intent==='heavy'?'蓄力重擊':casting?'施展狀態術':intent==='guard'?'採取守勢':'攻來')
+  +'，你受傷 '+back+' 點。'+(note?' '+note:''));
+ if(BST.playerSeal>0&&BST.sealAppliedRound!==round)BST.playerSeal--;
+ if(BST.freezeImm>0&&!BST.freezeFollow)BST.freezeImm--;
+ BST.intent=intentFor(round);
+ renderBattle();renderBattleBtns();
+ if(S.hp<=0){battleLog($('b-log').innerHTML+'<br>你倒下了，重傷無法再戰。');
+  setTimeout(()=>die('battle'),900)}},650)};
+flee=function(){ensureState();if(autoT){clearInterval(autoT);autoT=null}
+ if(BST&&BST.trib){
+  if(BST.trib.protection<=0){battleLog('⚡ 無丹硬闖雷劫，無法保命退劫！只能撐完'+BST.trib.waves+'重。');sfx('hurt');return}
+  const loss=Math.max(2,Math.ceil(RTH[S.realm]*.18));
+  S.exp=Math.max(0,S.exp-loss);S.hp=Math.max(1,S.hp-12);BST=null;
+  autoSave('trib-flee');musicSync('daily');show('home');renderHome();
+  flavor('藉護命丹餘力退劫：修為-'+loss+'、氣血受損，需重新圓滿才能再嘗試。');return}
+ musicSync('daily');
+ if(S.returnTo==='journey'){S.returnTo=null;show('journey');chron('你退走了，活著才有資格被笑。')}
+ else{show('home');renderHome();flavor('你退走了。活著才有資格被笑。')}};
+autoBattle=function(stance){if(autoT||S.dead)return;let n=0;
+ autoT=setInterval(()=>{n++;
+  if(!foe||foe.hp<=0||S.hp<=0||S.dead||n>=30){clearInterval(autoT);autoT=null;return}
+  if(stance==='def'||(BST&&BST.trib)){fight('def');return}
+  const usable=SKILLS.filter(k=>S.loadout.includes(k.name)&&S.learned.includes(k.name)
+   &&S.mp>=k.qi&&((BST.cds[k.name]||0)<=round)&&BST.playerSeal<=0
+   &&['attack','chain','pierce','heavy'].includes(k.kind)).sort((a,b)=>b.base-a.base);
+  if(usable.length)castSkill(usable[0].name);else fight('atk')},850)};
+const _winBattle3=winBattle;
+winBattle=function(){ensureState();S.wins++;addSighting(foe.name);_winBattle3()};
+const _challengeBoss3=challengeBoss;
+challengeBoss=function(){ensureState();
+ if(S.realm<2)return _challengeBoss3();
+ S.day+=2;if(maybeDie())return false;
+ const ok=_challengeBoss3();
+ if(ok)battleLog($('b-log').innerHTML+'<br>🗺️ 秘境入境耗時2日。');
+ return ok};
+
+/* ---------- 探索方向與提前結束 ---------- */
+const FOCUSES3={clue:['追查線索','感悟／身法加權，奇遇更多',ITEMS.book],
+ resource:['搜尋靈材','藥草／青紋礦加權，採集更多',ITEMS.herb],
+ hunt:['搜尋妖獸','功力／身法加權，妖獸更多',ITEMS.sword],
+ random:['隨緣探索','均衡隨緣，大事照常',ITEMS.gourd]};
+function journeySnapshot(){return{silver:S.silver,stones:S.stones,insight:S.insight,
+ footwork:S.footwork,power:S.power,herb:S.bag['山間藥草']||0,ore:S.bag['青紋礦']||0}}
+function journeySummary(){if(!J||!J.start)return'';
+ const a=journeySnapshot(),b=J.start,parts=[];
+ [['銀兩','silver'],['靈石','stones'],['感悟','insight'],['身法','footwork'],
+  ['功力','power'],['山間藥草','herb'],['青紋礦','ore']]
+  .forEach(([label,k])=>{const d=a[k]-b[k];if(d)parts.push(label+(d>0?' +':' ')+d)});
+ return'歷練結算（'+FOCUSES3[J.focus||'random'][0]+'・'+J.day+'天）：'+(parts.join('、')||'平安無事')}
+openJourney=function(){ensureState();
+ if(S.hp<12){flavor('氣血至少12才能開始三十日歷練（目前'+S.hp+'），請先休養或服丹。');sfx('hurt');return false}
+ J={day:0,gains:[],focus:null,start:null};JCHOICE=null;JRUN=false;
+ show('journey');$('j-hero').src=HERO.walk;
+ $('j-scene').style.backgroundImage='url('+BGS.realm+')';
+ $('j-log').innerHTML='';$('j-obj').style.display='none';
+ if(!$('j-daybig')){const db=document.createElement('div');db.id='j-daybig';$('j-scene').appendChild(db)}
+ if(!$('j-prog')){const pr=document.createElement('div');pr.id='j-prog';
+  pr.innerHTML='<i style="width:0%"></i>';$('j-scene').after(pr)}
+ if(!$('j-ctrl')){const c=document.createElement('div');c.id='j-ctrl';
+  c.innerHTML='<button class="big-btn big-orange" id="j-btn" onclick="journeyStep()">▶ 旅途開始</button>'
+  +'<button class="btn" id="j-speed" onclick="jSpeed()">速度 1x</button>'
+  +'<button class="btn" onclick="jSkip()">⏩ 跳到大事</button>'
+  +'<button class="btn" onclick="endJourneyEarly()">提前結束</button>';
+  $('j-dots').after(c);
+  const old=document.querySelector('#scr-journey > .big-btn');
+  if(old&&old.id!=='j-btn')old.remove()}
+ chron('三十天歷練整備：<b>先選探索方向</b>，出發扣3氣血（目前'+S.hp+'）。平常日子自動滾，<b>大事才停</b>，可提前結束結算。');
+ $('j-choices').innerHTML='<div class="dir-grid" style="grid-column:1/-1">'
+  +Object.entries(FOCUSES3).map(([k,v])=>'<button class="card icard" onclick="pickDirection(\''+k+'\')"><img src="'+v[2]
+   +'"><span><b>'+v[0]+'</b><small>'+v[1]+'</small></span></button>').join('')+'</div>';
+ jHead();jCtrl();return true};
+function pickDirection(focus){ensureState();if(!J||J.focus)return false;
+ if(S.hp<12){chron('氣血不足12，無法出發。');return false}
+ S.hp-=3;J.focus=focus;J.start=journeySnapshot();
+ $('j-choices').innerHTML='';
+ chron('整備出發：扣除氣血3，探索方向<b>'+FOCUSES3[focus][0]+'</b>。');
+ jStart();return true}
+function endJourneyEarly(){if(!J)return false;
+ stopJourney();JRUN=false;JCHOICE=null;$('j-choices').innerHTML='';
+ if(!J.focus){show('home');renderHome();return true}
+ S.journeys++;chron('<b>提前結束</b>　'+journeySummary()+'。已自動存檔。');
+ flashBig('歷練結算');autoSave('journey-early');
+ $('j-choices').innerHTML='<button class="btn" onclick="show(\'home\');renderHome()">回首頁</button>';
+ jCtrl();maybeDie();return true}
+const _jFinish3=jFinish;
+jFinish=function(){_jFinish3();ensureState();S.journeys++;
+ chron(journeySummary()+'。已自動存檔。');autoSave('journey-finish')};
+jSmallDay=function(){const obj=$('j-obj');
+ const stoneDrop=Math.random()<((S.place==='forest'||S.place==='cave')?.01:.005);
+ let extra='';if(stoneDrop){S.stones+=1;extra='、<span class="gain">靈石 +1</span>'}
+ const fav={clue:['insight','footwork'],resource:['herb','ore'],
+  hunt:['power','footwork'],random:[]}[J.focus||'random'];
+ const table=[['chest',7],['footwork',20],['insight',15],['herb',13],['ore',10],
+  ['power',10],['silver',8],['heal',7],['hurt',6],['calm',4]]
+  .map(([k,w])=>[k,fav.includes(k)?w*2:w]);
+ let total=table.reduce((s,x)=>s+x[1],0),roll=Math.random()*total,kind='calm';
+ for(const[k,w]of table){if(roll<w){kind=k;break}roll-=w}
+ if(kind==='chest'){const g=2+Math.floor(Math.random()*4);S.stones+=g;
+  obj.src=ITEMS.chest;obj.style.display='block';
+  chron('<b>第'+J.day+'天</b>　路邊舊寶箱順手打開。<span class="gain">靈石 +'+g+'</span>'+extra);
+  jGain(ITEMS.chest,'寶箱 靈石 +'+g);return}
+ obj.style.display='none';
+ if(kind==='footwork'){S.footwork+=1;chron('<b>第'+J.day+'天</b>　趕路穿林，腳步越走越輕。<span class="gain">身法 +1</span>'+extra);jGain(ITEMS.book,'身法 +1')}
+ else if(kind==='insight'){S.insight+=1;chron('<b>第'+J.day+'天</b>　石壁前人刻字，坐下參悟。<span class="gain">感悟 +1</span>'+extra);jGain(ITEMS.book,'感悟 +1')}
+ else if(kind==='herb'){S.bag['山間藥草']=(S.bag['山間藥草']||0)+1;obj.src=ITEMS.herb;obj.style.display='block';
+  chron('<b>第'+J.day+'天</b>　採集到藥草根莖。<span class="gain">山間藥草 x1</span>'+extra);jGain(ITEMS.herb,'山間藥草 x1')}
+ else if(kind==='ore'){S.bag['青紋礦']=(S.bag['青紋礦']||0)+1;
+  chron('<b>第'+J.day+'天</b>　辨認古老器紋與碎礦。<span class="gain">青紋礦 x1</span>'+extra);jGain(ITEMS.stone,'青紋礦 x1')}
+ else if(kind==='power'){S.power+=1;chron('<b>第'+J.day+'天</b>　與野獸周旋練身手。<span class="gain">功力 +1</span>'+extra);jGain(ITEMS.sword,'功力 +1')}
+ else if(kind==='silver'){const g=1+Math.floor(Math.random()*2);S.silver+=g;
+  chron('<b>第'+J.day+'天</b>　幫行商照看推車。<span class="gain">銀兩 +'+g+'</span>'+extra);jGain(ITEMS.stone,'銀兩 +'+g)}
+ else if(kind==='heal'){const g=Math.min(2,S.maxhp-S.hp);S.hp+=g;
+  chron('<b>第'+J.day+'天</b>　溪邊休養筋骨。<span class="gain">氣血 +'+g+'</span>'+extra)}
+ else if(kind==='hurt'){const loss=Math.min(2,S.hp-1);S.hp-=loss;
+  chron('<b>第'+J.day+'天</b>　山路險境，擦傷。<span class="gain">氣血 -'+loss+'</span>'+extra);if(loss)sfx('hurt')}
+ else chron('<b>第'+J.day+'天</b>　山風拂面，平安趕路。'+extra)};
+const _jBigEvent3=jBigEvent;
+jBigEvent=function(){const weights={clue:[.35,.15,.40,.10],resource:[.30,.20,.15,.35],
+  hunt:[.65,.10,.15,.10],random:[.45,.20,.20,.15]}[J.focus||'random'];
+ const r=Math.random();
+ /* 依方向權重改寫隨機門檻：借用原大事實作，僅調整種類機率 */
+ const origRandom=Math.random;
+ let forced=r<weights[0]?.10:r<weights[0]+weights[1]?.55:r<weights[0]+weights[1]+weights[2]?.75:.92;
+ let first=true;Math.random=()=>{if(first){first=false;return forced}return origRandom()};
+ try{_jBigEvent3()}finally{Math.random=origRandom}};
+jTick=function(){if(J.day>=30){jFinish();return'done'}
+ if(!J.focus)return null;
+ J.day++;S.day++;jHead();
+ $('j-scene').style.backgroundImage='url('+Object.values(REGION_BG)[J.day%5]+')';
+ if(ageNow()>=lifespanNow()){stopJourney();JRUN=false;die('lifespan');return'done'}
+ if(J.day>=30){jSmallDay();jFinish();return'done'}
+ if(Math.random()<.20){jBigEvent();return'big'}
+ jSmallDay();return null};
+
+/* ---------- 修煉／突破入口 ---------- */
+const _cultivate3=cultivate;
+cultivate=function(){ensureState();if(S.dead){renderDeath();show('death');return}
+ if(S.sensed&&S.realm>=1&&S.realm<5&&S.exp>=RTH[S.realm]){tribPrep();return}
+ const realm0=S.realm,sensed0=S.sensed;
+ _cultivate3();
+ if(!sensed0&&S.sensed)addKnowledge('引氣見聞');
+ if(realm0===0&&S.realm===1){S.day+=3;renderHome();
+  flavor('⚡ 突破煉氣（免丹免劫，耗時3日）！氣血'+S.maxhp+'、靈力'+S.maxmp+'、壽元'+lifespanNow()+'年。');
+  autoSave('breakthrough')}
+ maybeDie()};
+
+/* ---------- 首頁／出生畫面資訊 ---------- */
+const _renderHome3=renderHome;
+renderHome=function(){ensureState();_renderHome3();
+ $('h-realm').textContent='第'+S.reinc+'世・'+S.name+'　'+REALMS[S.realm];
+ const layer=realmLayerNow();
+ if(layer)$('r-exp2').textContent=S.exp+' / '+RTH[S.realm]+'・第'+layer.layer+'/9層'+(layer.complete?'圓滿':'');
+ const remain=lifespanNow()-ageNow();
+ $('r-age').textContent=ageNow()+'歲／壽元'+lifespanNow()
+  +(S.longevityYears?'(延壽+'+S.longevityYears+')':'')
+  +(remain<=5?' ⚠壽元將盡剩'+Math.max(0,remain)+'年':'');
+ $('h-place').textContent='📍 '+PLACE2[S.place][0]+'　第'+S.day+'日・世界第'+worldDayNow()+'日';
+ const cb=$('cult-btn');
+ if(cb&&S.sensed&&S.realm>=1&&S.realm<5&&S.exp>=RTH[S.realm])
+  cb.textContent='⚡ 渡劫突破'+REALMS[S.realm+1]+'（'+TRIB_WAVES[S.realm+1]+'重天雷）';
+ const rb=$('residence-btn');
+ if(rb)rb.textContent='🏡 '+HOMES3[S.homeTier].name+'・休養';
+ const nb=$('nascent-btn');
+ if(nb){nb.style.display=S.realm>=4?'':'none';
+  nb.textContent=S.nascent.phase==='cleared'?'🧠 元神試煉已通過':'🧠 元神試煉（三異象）';
+  nb.disabled=S.nascent.phase==='cleared'}};
+(function(){const boss=$('boss-btn');if(!boss||$('residence-btn'))return;
+ const row=document.createElement('div');
+ row.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px';
+ row.innerHTML='<button class="big-btn big-blue" id="residence-btn" onclick="openResidence()">🏡 簡陋居所・休養</button>'
+  +'<button class="big-btn big-orange" id="nascent-btn" onclick="openNascent()" style="display:none">🧠 元神試煉</button>';
+ boss.after(row)})();
+const _drawFate3=drawFate;
+drawFate=function(){ensureState();_drawFate3();
+ $('fate-intro').innerHTML='第'+S.reinc+'世・<b>'+S.name+'</b>（16歲）・世界第'+worldDayNow()+'日<br>'
+  +$('fate-intro').innerHTML
+  +(S.inheritedNote?'<br>傳承：'+S.inheritedNote:'')
+  +(S.knowledge.length?'<br>前世見聞'+S.knowledge.length+'項・圖紙'+S.blueprints.length+'・目擊'+S.sightings.length+'（跨世保留）':'')};
+const _explore3=explore;
+explore=function(){_explore3();
+ $('e-top').textContent='第'+S.day+'日　'+S.name+'　'+REALMS[S.realm];maybeDie()};
+/* 時間推進後壽元檢查 */
+const _travel3=travel;travel=function(p){const r=_travel3(p);maybeDie();return r};
+const _rest3=rest;rest=function(){const r=_rest3();maybeDie();return r};
+const _learnSkill3=learnSkill;learnSkill=function(n){const r=_learnSkill3(n);maybeDie();return r};
+const _joinSchool3=joinSchool;joinSchool=function(id){const r=_joinSchool3(id);maybeDie();return r};
+const _sectQuest3=sectQuest;sectQuest=function(i){const r=_sectQuest3(i);maybeDie();return r};
+const _mlChoice3=mlChoice;mlChoice=function(v){const r=_mlChoice3(v);maybeDie();return r};
+const _pickEvent3=pickEvent;pickEvent=function(i){const r=_pickEvent3(i);maybeDie();return r};
+const _toggleTalent3=toggleTalent;
+toggleTalent=function(el,name){_toggleTalent3(el,name);
+ if(!$('fate-intro').innerHTML.includes(S.name))
+  $('fate-intro').innerHTML='第'+S.reinc+'世・<b>'+S.name+'</b>（16歲）・世界第'+worldDayNow()+'日<br>'+$('fate-intro').innerHTML};
+const _confirmTalents3=confirmTalents;
+confirmTalents=function(){_confirmTalents3();if(S.talents&&S.talents.length===2)S.inheritedNote=null};
+const _advanceMainline3=advanceMainline;
+advanceMainline=function(){const before=JSON.stringify(S.claimedCh);
+ _advanceMainline3();
+ Object.keys(S.claimedCh).forEach(c=>{if(S.claimedCh[c])addKnowledge(CH_NAMES[c-1]+'見聞')});
+ maybeDie()};
+const _craftArtifact3=craftArtifact;
+craftArtifact=function(i){const name=ARTIFACTS2[i][0];const ok=_craftArtifact3(i);
+ if(ok!==false&&S.artifacts.includes(name)){
+  if(!S.blueprints.includes(name))S.blueprints.push(name);
+  addSighting(name);S.soulbound=S.equipped}
+ maybeDie();return ok};
+const _equipArtifact3=equipArtifact;
+equipArtifact=function(name){_equipArtifact3(name);S.soulbound=S.equipped};
+
+/* ---------- 初始化 ---------- */
+migrateLegacySave();ensureState();drawFate();
+Object.assign(window,{startTribulation,tribPrep,chooseInherit,pickDirection,endJourneyEarly,
+ openResidence,homeRest,homeUpgrade,openNascent,nascentStep,die,maybeDie,autoSave,
+ migrateLegacySave,intentLabel,worldDayNow,lifespanNow,realmLayerNow,renderDeath,
+ journeySummary,journeySnapshot,BATTLE_PATTERNS3,SPECIALTY3,DEATH_LABEL,TRIB_WAVES,TRIB_PILL,
+ NAS_SIGNS,HOMES3,HOME_COSTS3,FOCUSES3,SAVE_VER});
+})();
+
+/* ===== 第4批：宗門與經濟深化（2026-12-17）=====
+   原文依據：sect-bases.js（8宗x3設施/2日/冷卻7日，百鍊淬骨池3日照原文）、
+   sect-progression.js（師父/三任務9/13/17/晉升9・22+築基/設施升級2階）、
+   sect-stories.js（同門故事/14日回訪）、engine.js sectWeeklyDuty（輪值1日1銀+5貢獻/隔7日）、
+   engine.js f6b（離宗繳靈石[0,5,10,20,35,50]交還功法或挑戰化神宗主/90日不可再拜/同宗本世不可重入）、
+   survival-economy.js GOODS/shop（22商品池加權6格/突破丹境界解鎖/異脈殘卷只賣對應異靈根/法寶品質價+5/階）、
+   engine.js herbalistStatus（林小滿藥棚霧竹林常駐/鎮上集日/交情折扣/7日補貨/包紮）、
+   life-calendar.js market（大集首屆世界365日/每730日/開30日，參加7日2銀感悟+2每屆一次）、
+   engine.js RECIPES/craft_batch（批量至30件/耗時=單件x數量）、
+   growth-fate.js QUALITIES/AFFIXES/makeArtifact/artifactBonus（品質加成0/4/9/16、劍鏡器紋）、
+   artifact-collection.js upgradeCost/combatValues（祭煉上限30級）、engine.js artifact_dismantle（2日/器核2-3+礦1）。
+   誠實簡化：師父/同門圖像沿用既有宗門圖示與同門頭像（未新生成）；上古靈髓原版出自鬼市/大會，
+   鬼市屬第6批，本批先由妖王掉落供應祭煉20級以上材料；幽冥鬼市本批不做（第6批隱藏世界）。 */
+(function(){
+'use strict';
+/* ---------- 狀態擴充 ---------- */
+const _ensure4=ensureState;
+ensureState=function(){_ensure4();
+ if(S.contribEarned===undefined)S.contribEarned=S.contrib||0;
+ if(S.sectRank===undefined){S.sectRank=0;RANKS.forEach((r,i)=>{if((S.contribEarned||0)>=r[1]&&S.realm>=r[2])S.sectRank=i})}
+ S.baseWork=S.baseWork||{};S.sectUpgrades=S.sectUpgrades||{};
+ if(S.questActive===undefined)S.questActive=null;
+ if(S.questAcceptedDay===undefined)S.questAcceptedDay=null;
+ if(S.duty===undefined)S.duty=null;
+ S.dutyHistory=S.dutyHistory||[];
+ S.sectStory=S.sectStory||{stage:'new',choice:null,chosenDay:null,workedDay:null};
+ S.sectExits=S.sectExits||{};
+ if(S.vendor===undefined)S.vendor=null;
+ S.herbalist=S.herbalist||{met:false,helped:false,lastBuyDay:null,purchasedQty:0};
+ if(S.marketCycle===undefined)S.marketCycle=-1;
+ S.artifactInfo=S.artifactInfo||{};S.artifactDrops=S.artifactDrops||[];
+ S.prep=S.prep||{};if(S.charmEquipped===undefined)S.charmEquipped=false;
+ (S.artifacts||[]).forEach(n=>{if(!S.artifactInfo[n])S.artifactInfo[n]=makeArtifactInfo(n,false,'legacy')});
+};
+ensureState();
+const css4=document.createElement('style');
+css4.textContent='.qcard{width:100%;text-align:left;margin-top:8px}.qcard small{font-size:13.5px;line-height:1.6}'
++'.master-card{display:flex;gap:12px;align-items:center}.master-card img{width:64px;height:64px;object-fit:cover;border:2px solid #211F16;border-radius:4px;flex:none}'
++'.qty-row{display:grid;grid-auto-flow:column;gap:6px;margin-top:8px}.qty-row .btn{padding:9px 2px;font-size:15px}.qty-row .btn.on{outline:3px solid #943F2D;background:#E5D29A}'
++'.miss{color:#943F2D;font-weight:900}.ok{color:#2e5c40;font-weight:900}'
++'#scr-sectbase,#scr-vendor{overflow-y:auto}#scr-sectbase .sceneimg,#scr-vendor .sceneimg{height:20dvh;min-height:130px}'
++'#scr-sectbase .big-btn,#scr-vendor .big-btn{width:100%;margin-top:9px;padding:13px 4px;font-size:17px}'
++'@media(max-width:430px){.icard-grid{grid-template-columns:1fr 1fr}.tabs .btn{font-size:14px}}';
+document.head.appendChild(css4);
+function mkScreen4(id,html){if($(id))return;const d=document.createElement('div');
+ d.className='screen scr3';d.id=id;d.innerHTML=html;$('wrap').appendChild(d)}
+mkScreen4('scr-sectbase','<div class="eyebrow">宗門駐地</div><h1 id="sb-title">駐地</h1>'
+ +'<div class="sceneimg" id="sb-scene"><img class="hero" id="sb-hero"></div>'
+ +'<div id="sb-body"></div>'
+ +'<button class="btn" style="width:100%;margin-top:12px;padding:13px;position:sticky;bottom:0" onclick="show(\'home\');renderHome()">回首頁</button>');
+mkScreen4('scr-vendor','<div class="eyebrow">行商</div><h1>隨機行商・六格貨攤</h1>'
+ +'<div class="sceneimg" id="vd-scene"><img class="hero" id="vd-hero"></div>'
+ +'<div id="vd-body"></div><div id="vd-foot"></div>');
+
+/* ---------- 宗門資料（sect-bases / sect-progression / sect-stories 原文） ---------- */
+const SECT_ORDER=['sword','mountain','alchemy','thunder','formation','flame','soul','body'];
+const SECT_BASE4={
+sword:{title:'青雲劍宗 · 問劍峰',tag:'孤峰、劍坪與風中劍鳴',scene:'山腰被雲霧遮住大半。劍坪上總有人練到天黑，石階旁的木牌寫著「先站穩，再出劍」。',master:['沈問鋒','說話不多，先看你怎麼握劍。','要當劍修，先把腳下的功夫練好。'],storyArea:'sword_library',areas:[
+ ['sword_yard','試劍坪','在劍坪練基本劍式',2,1,'power',2],['sword_library','藏劍廬','抄錄前人劍式註解',2,1,'insight',2],['sword_cliff','觀風崖','沿崖壁練身法',2,0,'footwork',2]]},
+mountain:{title:'玄岳宗 · 鎮山殿',tag:'石殿、負重山道與護體岩壁',scene:'沉重石階一路往上，殿門前兩排石鎖堆得整整齊齊。遠處傳來練功者的呼喝。',master:['岳守山','高大沉穩，說話前總先看弟子有沒有受傷。','別急著逞強，腳下那條石階走穩了再說。'],storyArea:'mountain_stairs',areas:[
+ ['mountain_stairs','千階負重道','負重登階練力',2,1,'power',2],['mountain_wall','護體石壁','在石壁前練承勁身法',2,0,'footwork',2],['mountain_rest','厚土靜室','閉目養傷休息',2,1,'heal',10]]},
+alchemy:{title:'靈藥谷 · 百草別院',tag:'藥田、丹房與溫泉藥池',scene:'山谷裡聞得到草藥與清水的味道。藥田分成幾排，路旁掛著「別踩藥苗」的小牌子。',master:['溫百草','把藥草按年份分得清清楚楚，說起採藥卻很有耐心。','別把草藥當成地上的免費東西，它得有人照顧。'],storyArea:'alchemy_garden',areas:[
+ ['alchemy_garden','百草田','照料藥田領一株藥草',2,1,'herb',1],['alchemy_room','辨藥丹室','按冊整理藥材',2,1,'insight',2],['alchemy_pool','溫泉藥池','泡藥池恢復氣血',2,1,'heal',10]]},
+thunder:{title:'雷霄宗 · 引雷崖',tag:'雷石、風崖與閃電的殘光',scene:'崖頂立著幾塊導雷石。天氣晴朗時也能聽見低低的悶響，弟子們先用木樁練習出手速度。',master:['雷震行','臉上有細小雷紋，開口卻十分平靜。','別急著打雷，先學會不被自己嚇一跳。'],storyArea:'thunder_field',areas:[
+ ['thunder_field','霆光練武場','按雷線練閃步',2,0,'footwork',2],['thunder_stone','引雷石壇','在石壇調息補靈力',2,1,'qi',5],['thunder_tablet','雷紋碑廊','讀懂雷紋中的行氣錯誤',2,1,'insight',2]]},
+formation:{title:'玄機閣 · 星盤樓',tag:'棋盤石陣、古籍與旋轉星盤',scene:'樓前地面刻滿方格，兩名弟子正在為棋子下一步該放哪裡爭論。星盤樓內的齒輪緩緩轉著。',master:['顧星河','衣袖常沾著墨粉，下棋時會一再檢查棋子位置。','走一步看三步，路走錯了，陣再厲害也沒用。'],storyArea:'formation_board',areas:[
+ ['formation_board','棋陣台','推演一局石棋陣',2,1,'insight',2],['formation_circle','聚靈靜室','在聚靈陣裡調息',2,1,'qi',5],['formation_path','八門迴廊','循陣門練步法',2,0,'footwork',2]]},
+flame:{title:'赤炎門 · 焰心谷',tag:'熔爐、火池與暖紅色石窟',scene:'山谷的岩石有淡淡紅光，火工坊不停敲打金屬。雖然熱，卻有人端著茶坐在洞口休息。',master:['炎青棠','手邊永遠放著一杯茶，火工坊裡的聲音也蓋不過她的話。','火不是越大越好，你得知道什麼時候收手。'],storyArea:'flame_forge',areas:[
+ ['flame_forge','赤銅練武場','練習火掌發力',2,1,'power',2],['flame_script','炎紋石窟','研讀炎紋古圖',2,1,'insight',2],['flame_spring','暖泉休息區','在暖泉休息養傷',2,1,'heal',10]]},
+soul:{title:'幽冥魂宗 · 引魂殿',tag:'魂幡、鎮魂碑與清幽燈火',scene:'魂殿石階旁懸著止魂銅鈴，沈厭川把每件魂器的來源記錄在冊。不是所有魂修都行禁術。',master:['沈厭川','把舊幡翻到燈下看封印，常問徒弟材料從何而來。','怨魂不能當白撿的材料。你要用，就得能說清楚從哪裡來。'],storyArea:'soul_records',areas:[
+ ['soul_hall','引魂壇','學習引魂法門',2,1,'insight',2],['soul_cave','守魄窟','運轉幽冥護識',2,1,'qi',5],['soul_records','魂簿室','查驗魂幡封印',2,1,'insight',2]]},
+body:{title:'百鍊門 · 鍛骨峰',tag:'淬骨池、負重石階與百鍊丹爐',scene:'赤色山石中夾著導靈礦脈，弟子每日練呼吸與拳架，淬體必須消耗真實青紋礦和靈力。',master:['羅百鍊','雙手布滿繭，修行時先教弟子如何安全停手。','先練好身體，別把挨打當成勇敢。'],storyArea:'body_furnace',areas:[
+ ['body_yard','負重武場','練習肉身拳勢',2,1,'power',2],['body_furnace','淬骨池','淬煉筋骨（原文3日）',3,1,'insight',2],['body_rest','血髓靜室','靜養受損筋骨',2,1,'heal',10]]}};
+const FX_LABEL={power:'功力',insight:'感悟',footwork:'身法',heal:'氣血',herb:'山間藥草',qi:'靈力'};
+const UPGRADES4=[{level:1,rank:1,contribution:8,silver:4,days:3,bonus:1},
+ {level:2,rank:2,contribution:12,silver:8,days:5,bonus:2}];
+const LEAVE_FEES=[0,5,10,20,35,50];
+const SECT_FOES={sword:[620,76],mountain:[800,62],alchemy:[680,64],thunder:[610,82],
+ formation:[750,66],flame:[640,80],soul:[680,70],body:[900,64]};
+let SB_TAB='facility';
+function sbTab(t){SB_TAB=t;openSectBase()}
+function sectIdx(){return SECT_ORDER.indexOf(S.school)}
+function questsDone(){return [0,1,2].every(i=>S.sectQuests[i])}
+rankName=function(){ensureState();if(S.school==='wanderer')return'散修';
+ return RANKS[Math.min(2,S.sectRank||0)][0]};
+function openSectBase(){ensureState();
+ if(!S.school||S.school==='wanderer'){$('sb-title').textContent='宗門駐地';
+  $('sb-scene').style.backgroundImage='url('+BGS.sect+')';$('sb-hero').src=HERO.meditate;
+  $('sb-body').innerHTML='<div class="box" style="margin-top:10px">'
+   +(S.school==='wanderer'?'散修沒有駐地：各地尋訪學招（霧竹林斷石刀／吐納療傷、青溪鎮遊身步、古洞府封脈指／引流歸息），到功法閣未學分頁看條件。'
+    :'尚未拜師：感氣＋突破煉氣後，到功法閣選擇修行身分。拜入宗門後這裡就是你的駐地（3設施、師父、輪值、同門、離宗）。')
+   +'</div><button class="big-btn big-blue" onclick="SK_TAB=\'sect\';openSkills()">去功法閣選身分／尋訪</button>';
+  show('sectbase');return true}
+ const base=SECT_BASE4[S.school],idx=sectIdx(),npc=NPCS[idx];
+ $('sb-title').textContent=base.title;
+ $('sb-scene').style.backgroundImage='url('+BGS.sect+')';$('sb-hero').src=heroImg();
+ let html='<div class="box" style="margin-top:10px"><b>'+base.tag+'</b><br>'+base.scene
+  +'<br>身分 <b>'+SCHOOLS[S.school]+'・'+rankName()+'</b>　可用貢獻 '+S.contrib
+  +'（累計 '+S.contribEarned+'）　銀兩 '+S.silver+'　靈石 '+S.stones
+  +(S.place!=='sect'?'<br><span class="miss">你不在雲隱山門，駐地設施要回山門才能用。</span>':'')
+  +'</div>';
+ html+='<div class="tabs">'+[['facility','駐地設施'],['master','師父任務'],['duty','輪值同門'],['leave','晉升離宗']]
+  .map(x=>'<button class="btn'+(SB_TAB===x[0]?' on':'')+'" onclick="sbTab(\''+x[0]+'\')">'+x[1]+'</button>').join('')+'</div>';
+ if(SB_TAB==='facility'){
+  html+='<div class="sec" style="margin:8px 0 4px">三設施（冷卻7日，升級後收益+1/+2）</div><div class="icard-grid">'
+  +base.areas.map(a=>{const last=S.baseWork[a[0]],cd=last===undefined?0:Math.max(0,7-(S.day-last));
+    const lv=S.sectUpgrades[a[0]]||0,bonus=lv?UPGRADES4[lv-1].bonus:0;
+    const rule=UPGRADES4[lv];
+    return '<div class="card icard" style="align-items:flex-start"><img src="'+(SKILL_ICONS[S.school]||SKILL_ICONS.neutral)+'"><span style="flex:1"><b>'+a[1]+(lv?' Lv.'+lv:'')+'</b>'
+    +'<small>'+a[2]+'<br>'+FX_LABEL[a[5]]+' +'+(a[6]+bonus)+'・'+a[3]+'日・銀兩'+a[4]
+    +(cd?'<br><span class="miss">冷卻中，還差'+cd+'日</span>':'<br><span class="ok">可使用</span>')+'</small>'
+    +'<span style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:6px">'
+    +'<button class="btn" style="padding:9px 2px;font-size:15px" '+(cd?'disabled':'')+' onclick="useFacility(\''+a[0]+'\')">修習</button>'
+    +(rule?'<button class="btn" style="padding:9px 2px;font-size:15px" onclick="upgradeFacility(\''+a[0]+'\')">升級'+rule.level+'階</button>'
+      :'<button class="btn" style="padding:9px 2px;font-size:15px" disabled>已滿階</button>')
+    +'</span>'+(rule?'<small>升級需'+RANKS[rule.rank][0]+'・貢獻'+rule.contribution+'・銀兩'+rule.silver+'・'+rule.days+'日</small>':'')
+    +'</span></div>'}).join('')+'</div>'}
+ else if(SB_TAB==='master'){
+  const q=SECT_QUESTS[S.school];
+  html+='<div class="card master-card" style="margin-top:10px"><img src="'+NPC_FACES[idx%8]+'">'
+   +'<span><b style="font-size:19px;margin:0">師父 '+base.master[0]+'</b><small>'+base.master[1]
+   +'<br>「'+base.master[2]+'」</small></span></div>'
+   +'<div class="sec" style="margin:10px 0 4px">師門三任務（先接取，完成後回來覆命）</div>'
+   +[0,1,2].map(i=>{const done=S.sectQuests[i],active=S.questActive===i;
+     const hint=i===0?'接取後到「'+base.areas[0][1]+'」修習一次再覆命'
+       :i===1?'帶回'+(q[4]==='herb'?'山間藥草':'青紋礦')+'x1交付（會消耗）'
+       :'學會本門入門功法「'+q[3]+'」再覆命';
+     return '<button class="card qcard" '+(done?'disabled':'')+' onclick="sectQuest('+i+')"><b style="font-size:17px;margin:0">'
+     +q[i]+(done?' ✓':active?'（進行中，點按覆命）':'（點按接取）')+'</b><small>'+hint+'・貢獻 +'+[9,13,17][i]+'</small></button>'}).join('')
+   +'<button class="big-btn big-blue" onclick="SK_TAB=\'unlearned\';openSkills()">去學本門功法</button>'}
+ else if(SB_TAB==='duty'){
+  const story=S.sectStory;
+  html+='<div class="sec" style="margin:8px 0 4px">每週輪值（完成三任務後；覆命1日1銀，貢獻+5，隔7日）</div>';
+  if(!questsDone())html+='<div class="box">先完成師門三任務，師父才會交代輪值與同門故事。</div>';
+  else{
+   if(S.duty){const area=base.areas.find(a=>a[0]===S.duty.area);
+     const ready=S.baseWork[S.duty.area]!==undefined&&S.baseWork[S.duty.area]>S.duty.acceptedDay;
+     html+='<div class="box">輪值進行中：到「'+area[1]+'」修習一次再覆命。'+(ready?'<span class="ok">已修習，可覆命。</span>':'<span class="miss">尚未修習。</span>')+'</div>'
+     +'<button class="big-btn big-orange" onclick="claimDuty()">覆命輪值（1日・銀兩1・貢獻+5）</button>'}
+   else{const last=S.dutyHistory[S.dutyHistory.length-1];
+     const wait=last?Math.max(0,7-(S.day-last.day)):0;
+     html+='<button class="big-btn big-orange" '+(wait?'disabled':'')+' onclick="acceptDuty()">'
+     +(wait?'輪值冷卻中，還差'+wait+'日':'接取本週輪值')+'</button>'}
+   html+='<div class="sec" style="margin:12px 0 4px">同門故事・'+npc.title+'（'+npc.peer+'）</div>';
+   if(story.stage==='new')html+='<div class="box">'+npc.intro+'</div>'
+     +'<button class="big-btn big-blue" onclick="startSectStory()">接下同門故事</button>';
+   else if(story.stage==='offered')html+='<div class="box">'+npc.intro+'</div>'
+     +'<div class="grid2"><button class="btn" onclick="chooseSectStory(\'care\')">'+npc.care+'（2日・銀兩1）</button>'
+     +'<button class="btn" onclick="chooseSectStory(\'duty\')">'+npc.duty+'（1日）</button></div>';
+   else if(story.stage==='active'){const area=base.areas.find(a=>a[0]===base.storyArea);
+     const wait=story.workedDay===null?null:Math.max(0,14-(S.day-story.workedDay));
+     html+='<div class="box">下一步：到「'+area[1]+'」修習一次，至少14日後回來問結果。'
+     +(story.workedDay===null?'<span class="miss">尚未修習。</span>'
+       :wait?'<span class="miss">還差'+wait+'日才有後續。</span>':'<span class="ok">後續已到，可領結果。</span>')+'</div>'
+     +'<button class="big-btn big-orange" '+(wait===0?'':'disabled')+' onclick="claimSectStory()">領同門後續（1日）</button>'}
+   else html+='<div class="box">'+(story.choice==='care'?npc.careEnd:npc.dutyEnd)+'<br><small>本世同門故事已了結。</small></div>'}}
+ else{
+  const next=RANKS[S.sectRank+1],fee=LEAVE_FEES[S.realm],foeDef=SECT_FOES[S.school];
+  html+='<div class="sec" style="margin:8px 0 4px">晉升</div>'
+   +(next?'<div class="box">下一階 <b>'+next[0]+'</b>：累計貢獻 '+S.contribEarned+'/'+next[1]
+     +'・需'+REALMS[next[2]]+'境（目前'+REALMS[S.realm]+'）。晉升耗時2日，不扣貢獻。</div>'
+     +'<button class="big-btn big-orange" onclick="sectPromote()">晉升'+next[0]+'（2日）</button>'
+     :'<div class="box">已是親傳弟子，宗門最高位階。</div>')
+   +'<div class="sec" style="margin:12px 0 4px">離宗（兩條路，選一條）</div>'
+   +'<div class="box">繳靈石交還功法：目前'+REALMS[S.realm]+'境需 <b>'+fee+'靈石</b>（你有'+S.stones+'）、耗時3日，本門功法交還。<br>'
+   +'挑戰宗主生死戰：化神級宗主（氣血'+foeDef[0]+'／攻擊'+foeDef[1]+'），不可退走；勝出保留本門功法，敗了此世結束。<br>'
+   +'<b>離宗後90日不可再拜他宗，本世不可再回本宗。</b></div>'
+   +'<button class="big-btn big-blue" onclick="leaveSectPaid()">繳'+fee+'靈石・交還功法離宗</button>'
+   +'<button class="big-btn big-orange" onclick="startSectDuel()">⚔️ 挑戰宗主生死戰</button>'}
+ $('sb-body').innerHTML=html;show('sectbase');return true}
+function sbMsg(t){const b=$('sb-body');if(b)b.innerHTML='<div class="box" style="margin-top:10px;border-color:#943F2D"><b>'+t+'</b></div>'+b.innerHTML;sfx('hurt')}
+function useFacility(areaId){ensureState();const base=SECT_BASE4[S.school];if(!base)return false;
+ const a=base.areas.find(x=>x[0]===areaId);if(!a)return false;
+ if(S.place!=='sect'){sbMsg('駐地在雲隱山門，先移動到山門再修習。');return false}
+ const last=S.baseWork[areaId];
+ if(last!==undefined&&S.day-last<7){sbMsg(a[1]+'仍在休整，還差'+(7-(S.day-last))+'日。');return false}
+ if(S.silver<a[4]){sbMsg('銀兩不足，'+a[1]+'需銀兩'+a[4]+'。');return false}
+ if(a[5]==='heal'&&S.hp>=S.maxhp){sbMsg('氣血已滿，不需要休養，不扣銀兩。');return false}
+ if(a[5]==='qi'&&S.mp>=S.maxmp){sbMsg('靈力已滿，不需要調息，不扣銀兩。');return false}
+ S.day+=a[3];S.silver-=a[4];
+ const lv=S.sectUpgrades[areaId]||0,gain=a[6]+(lv?UPGRADES4[lv-1].bonus:0);
+ let result='';
+ if(a[5]==='power'){S.power+=gain;result='功力 +'+gain}
+ else if(a[5]==='insight'){S.insight+=gain;result='感悟 +'+gain}
+ else if(a[5]==='footwork'){S.footwork+=gain;result='身法 +'+gain}
+ else if(a[5]==='heal'){const g=Math.min(gain,S.maxhp-S.hp);S.hp+=g;result='氣血 +'+g}
+ else if(a[5]==='qi'){const g=Math.min(gain,S.maxmp-S.mp);S.mp+=g;result='靈力 +'+g}
+ else{S.bag['山間藥草']=(S.bag['山間藥草']||0)+gain;result='山間藥草 +'+gain}
+ S.baseWork[areaId]=S.day;
+ if(S.sectStory.stage==='active'&&S.sectStory.workedDay===null
+   &&base.storyArea===areaId&&S.day>S.sectStory.chosenDay)S.sectStory.workedDay=S.day;
+ openSectBase();gainPop(SKILL_ICONS[S.school]||ITEMS.book,a[1]+' '+result);
+ if(maybeDie())return true;return true}
+function upgradeFacility(areaId){ensureState();const base=SECT_BASE4[S.school];if(!base)return false;
+ const lv=S.sectUpgrades[areaId]||0,rule=UPGRADES4[lv];if(!rule)return false;
+ if(S.sectRank<rule.rank){sbMsg('位階不足：升級'+rule.level+'階需'+RANKS[rule.rank][0]+'，先晉升。');return false}
+ if(S.contrib<rule.contribution){sbMsg('可用貢獻不足：需'+rule.contribution+'（你有'+S.contrib+'），輪值與師門任務可賺貢獻。');return false}
+ if(S.silver<rule.silver){sbMsg('銀兩不足：升級需銀兩'+rule.silver+'。');return false}
+ S.day+=rule.days;S.silver-=rule.silver;S.contrib-=rule.contribution;
+ S.sectUpgrades[areaId]=lv+1;openSectBase();
+ flashBig('🏯 設施升級 Lv.'+(lv+1));maybeDie();return true}
+sectQuest=function(i){ensureState();const q=SECT_QUESTS[S.school];
+ if(!q||S.sectQuests[i])return false;
+ if(S.questActive!==i){S.questActive=i;S.questAcceptedDay=S.day;
+  if($('scr-sectbase').classList.contains('on')){openSectBase();gainPop(ITEMS.book,'接取：'+q[i])}
+  else{openSkills();gainPop(ITEMS.book,'接取：'+q[i])}return true}
+ const base=SECT_BASE4[S.school];
+ if(i===0&&!(S.baseWork[base.areas[0][0]]>S.questAcceptedDay)){
+  const m='先到駐地「'+base.areas[0][1]+'」修習一次，再回來覆命。';
+  if($('scr-sectbase').classList.contains('on'))sbMsg(m);else $('sk-info').textContent=m;return false}
+ if(i===1){const item=q[4]==='herb'?'山間藥草':'青紋礦';
+  if((S.bag[item]||0)<1){const m='要真正帶回'+item+'x1交給師父。';
+   if($('scr-sectbase').classList.contains('on'))sbMsg(m);else $('sk-info').textContent=m;return false}
+  S.bag[item]--}
+ if(i===2&&!S.learned.includes(q[3])){const m='先學會本門入門功法「'+q[3]+'」再覆命。';
+  if($('scr-sectbase').classList.contains('on'))sbMsg(m);else $('sk-info').textContent=m;return false}
+ const reward=[9,13,17][i];
+ S.sectQuests[i]=true;S.questActive=null;S.contrib+=reward;S.contribEarned+=reward;
+ if($('scr-sectbase').classList.contains('on'))openSectBase();else openSkills();
+ gainPop(ITEMS.book,'貢獻 +'+reward);return true};
+function sectPromote(){ensureState();const next=RANKS[S.sectRank+1];if(!next)return false;
+ if(S.contribEarned<next[1]){sbMsg('累計貢獻不足：晉升'+next[0]+'需'+next[1]+'（你有'+S.contribEarned+'）。');return false}
+ if(S.realm<next[2]){sbMsg('境界不足：晉升'+next[0]+'需'+REALMS[next[2]]+'境。');return false}
+ S.day+=2;S.sectRank++;openSectBase();flashBig('🎖️ 晉升 '+rankName());maybeDie();return true}
+function acceptDuty(){ensureState();if(!questsDone()||S.duty)return false;
+ const last=S.dutyHistory[S.dutyHistory.length-1];
+ if(last&&S.day-last.day<7){sbMsg('距離上次輪值未滿7日，還差'+(7-(S.day-last.day))+'日。');return false}
+ const allowed=SECT_BASE4[S.school].areas.filter(a=>!['qi','heal'].includes(a[5]));
+ const next=allowed[S.dutyHistory.length%allowed.length];
+ S.duty={area:next[0],acceptedDay:S.day};openSectBase();
+ gainPop(ITEMS.book,'輪值：'+next[1]);return true}
+function claimDuty(){ensureState();if(!S.duty)return false;
+ if(!(S.baseWork[S.duty.area]>S.duty.acceptedDay)){sbMsg('尚未在指定設施完成修習，先去修習一次。');return false}
+ if(S.silver<1){sbMsg('覆命雜支需要1銀。');return false}
+ S.day+=1;S.silver-=1;S.contrib+=5;S.contribEarned+=5;
+ S.dutyHistory.push({area:S.duty.area,day:S.day});S.duty=null;
+ openSectBase();gainPop(ITEMS.book,'輪值完成 貢獻+5');maybeDie();return true}
+function startSectStory(){ensureState();if(!questsDone()||S.sectStory.stage!=='new')return false;
+ S.sectStory.stage='offered';openSectBase();return true}
+function chooseSectStory(choice){ensureState();if(S.sectStory.stage!=='offered')return false;
+ if(choice==='care'){if(S.silver<1){sbMsg('陪同需要1銀準備材料。');return false}S.day+=2;S.silver-=1}
+ else S.day+=1;
+ S.sectStory.choice=choice;S.sectStory.stage='active';S.sectStory.chosenDay=S.day;
+ openSectBase();maybeDie();return true}
+function claimSectStory(){ensureState();const st=S.sectStory;
+ if(st.stage!=='active'||st.workedDay===null||S.day-st.workedDay<14)return false;
+ S.day+=1;st.stage='done';const idx=sectIdx();
+ S.npcDone[idx]=st.choice;S.aff[idx]=(S.aff[idx]||0)+(st.choice==='care'?20:10);
+ let msg;
+ if(st.choice==='care'){S.insight+=3;S.footwork+=1;msg='感悟+3、身法+1'}
+ else{S.silver+=3;S.power+=1;msg='銀兩+3、功力+1'}
+ openSectBase();gainPop(ITEMS.book,'同門後續 '+msg);maybeDie();return true}
+function clearSect(keepSkills){const id=S.school;
+ if(!keepSkills){const removed=SKILLS.filter(k=>k.group===id).map(k=>k.name);
+  S.learned=S.learned.filter(n=>!removed.includes(n));
+  S.loadout=S.loadout.filter(n=>!removed.includes(n))}
+ S.school=null;S.contrib=0;S.contribEarned=0;S.sectRank=0;S.sectQuests={};
+ S.questActive=null;S.duty=null;S.dutyHistory=[];S.baseWork={};S.sectUpgrades={};
+ S.sectStory={stage:'new',choice:null,chosenDay:null,workedDay:null};return id}
+function leaveSectPaid(){ensureState();if(!SECT_BASE4[S.school])return false;
+ const fee=LEAVE_FEES[S.realm];
+ if(S.stones<fee){sbMsg('靈石不足：繳費離宗需'+fee+'靈石（你有'+S.stones+'）。');return false}
+ S.day+=3;S.stones-=fee;const id=clearSect(false);
+ S.sectExits[id]={worldDay:worldDayNow(),outcome:'paid'};
+ autoSave('leave-sect');show('home');renderHome();
+ flashBig('離開'+SCHOOLS[id]);flavor('繳交'+fee+'靈石，交還宗門功法，正式離宗。90日內不可再拜他宗，本世不可再回'+SCHOOLS[id]+'。');
+ maybeDie();return true}
+function startSectDuel(){ensureState();const id=S.school;if(!SECT_BASE4[id])return false;
+ const def=SECT_FOES[id];S.returnTo=null;startBattle(0);
+ foe={name:SCHOOLS[id]+'宗主',realm:'化神級・宗主生死戰',hp:def[0],maxhp:def[0],atk:def[1],loot:'',idx:20,tier:2};
+ BST.sectDuel=id;BST.style='ancient';BST.specialty=null;BST.intent='attack';
+ $('b-foename').textContent='☠ '+foe.name;$('b-foerealm').textContent=foe.realm;
+ battleLog('⚔️ 宗主生死戰：化神宗主親自攔路，不得撤退。勝出保留本門功法離宗，敗了此世結束。');
+ renderBattle();renderBattleBtns();return true}
+const _join4=joinSchool;
+joinSchool=function(id){ensureState();
+ if(S.sectExits[id]){$('sk-info').textContent='本世已離開'+SCHOOLS[id]+'，不可再次拜入。';sfx('hurt');return false}
+ const last=Math.max(-90,...Object.values(S.sectExits).map(x=>x.worldDay));
+ if(worldDayNow()<last+90){$('sk-info').textContent='離宗後尚須等待 '+(last+90-worldDayNow())+' 日才能再拜他宗。';sfx('hurt');return false}
+ const before=S.school;_join4(id);
+ if(!before&&S.school){S.contrib=0;S.contribEarned=0;S.sectRank=0;S.sectQuests={};
+  S.baseWork={};S.sectUpgrades={};S.duty=null;S.dutyHistory=[];
+  S.sectStory={stage:'new',choice:null,chosenDay:null,workedDay:null}}
+ maybeDie();return !!S.school};
+const _flee4=flee;
+flee=function(){if(BST&&BST.sectDuel){battleLog('⚔️ 宗主生死戰不得撤退！');sfx('hurt');return false}
+ return _flee4()};
+
+/* ---------- 法寶品質／器紋／祭煉／拆解 ---------- */
+const QUALITIES4=[['普通',0],['稀有',4],['史詩',9],['傳說',16]];
+const AFFIXES4={sword:[['thunder','驚雷',5],['pierce','破罡',4],['spirit','聚氣',3]],
+ mirror:[['earth','厚土',6],['ward','護脈',5],['clear','清靈',4]]};
+const ART_FAMILY={'精金飛劍':'sword','玄龜護鏡':'mirror','聚靈葫蘆':'mirror','鎮心玉笛':'mirror'};
+function makeArtifactInfo(name,elite,source){const roll=Math.random()*100;
+ const quality=roll<(elite?25:55)?0:roll<(elite?70:86)?1:roll<(elite?94:99)?2:3;
+ const fam=ART_FAMILY[name]||'sword';
+ const affix=AFFIXES4[fam][Math.floor(Math.random()*3)][0];
+ return{quality,affix,level:0,source:source||'craft'}}
+function affixOf(info,name){const fam=ART_FAMILY[name]||'sword';
+ return AFFIXES4[fam].find(a=>a[0]===(info&&info.affix))||AFFIXES4[fam][0]}
+function artifactBonus4(name){const info=S.artifactInfo[name];if(!info)return 0;
+ return QUALITIES4[info.quality][1]+Math.floor(info.level*.85)
+  +Math.floor(info.level/5)*2+affixOf(info,name)[2]}
+function artifactLabel(name){const info=S.artifactInfo[name]||{quality:0,level:0};
+ return QUALITIES4[info.quality][0]+'・'+affixOf(info,name)[1]+'器紋・祭煉'+info.level+'/30級・加成+'+artifactBonus4(name)}
+function grantArtifact(name,quality,source){ensureState();
+ const info=makeArtifactInfo(name,source==='drop',source);
+ if(typeof quality==='number')info.quality=quality;
+ if(!S.artifacts.includes(name)){S.artifacts.push(name);S.artifactInfo[name]=info;
+  addSighting(name);return'owned'}
+ S.artifactDrops.push({name,quality:info.quality,affix:info.affix,level:0,source});
+ return'drop'}
+function upgradeCost4(next){const needs={ore:1+Math.floor(next/3)};
+ if(next>=5)needs.core=1+Math.floor((next-5)/8);
+ if(next>=20&&next%5===0||next>=26)needs.essence=next>=26?2:1;
+ return{level:next,realm:next<=4?1:next<=9?2:next<=14?3:next<=19?4:5,needs,
+  silver:3+3*next+Math.floor(next*next/12),days:3+Math.ceil(next/2)+(next%5===0?4:0)}}
+function upgradeArtifact(name){ensureState();const info=S.artifactInfo[name];
+ if(!info||!S.artifacts.includes(name))return false;
+ if(info.level>=30){$('bag-info').textContent=name+'祭煉已達30級上限。';return false}
+ const c=upgradeCost4(info.level+1);
+ if(S.realm<c.realm){$('bag-info').textContent='祭煉'+c.level+'級需'+REALMS[c.realm]+'境。';sfx('hurt');return false}
+ const miss=missingText(c.needs);
+ if(miss||S.silver<c.silver){$('bag-info').textContent='祭煉材料不足：'+needText(c.needs)
+  +'・銀兩'+c.silver+(miss?'（缺'+miss+'）':'')+(S.silver<c.silver?'（銀兩缺'+(c.silver-S.silver)+'）':'');sfx('hurt');return false}
+ payNeeds(c.needs);S.silver-=c.silver;S.day+=c.days;info.level++;
+ openBag();flashBig('🔥 '+name+' 祭煉'+info.level+'級');maybeDie();return true}
+function dismantleArtifact(i){ensureState();const d=S.artifactDrops[i];if(!d)return false;
+ S.day+=2;S.artifactDrops.splice(i,1);
+ const cores=d.quality>=2?3:2;
+ S.bag['器紋晶核']=(S.bag['器紋晶核']||0)+cores;
+ S.bag['青紋礦']=(S.bag['青紋礦']||0)+1;
+ openBag();gainPop(ITEMS.stone,'拆解得器核x'+cores+'・青紋礦x1');maybeDie();return true}
+const _craftArtifact4=craftArtifact;
+craftArtifact=function(i){const name=ARTIFACTS2[i][0];const had=S.artifacts.includes(name);
+ const ok=_craftArtifact4(i);
+ if(!had&&S.artifacts.includes(name)&&!S.artifactInfo[name])
+  S.artifactInfo[name]=makeArtifactInfo(name,false,'craft');
+ if(BAG_TAB==='artifact')openBag();return ok};
+const _chooseInherit4=chooseInherit;
+chooseInherit=function(mode){ensureState();
+ const soul=S.equipped||S.artifacts[0]||null;
+ const info=soul&&S.artifactInfo[soul]?{...S.artifactInfo[soul]}:null;
+ const ok=_chooseInherit4(mode);
+ if(ok&&mode==='soulbound'&&soul&&info)S.artifactInfo[soul]=info;
+ return ok};
+useArtifact=function(){ensureState();const name=S.equipped,a=ART12[name];
+ if(!name||!a||!BST||(BST.artCd||0)>0)return false;
+ if(BST.playerFreeze&&BST.prep&&BST.prep.frost){BST.playerFreeze=false;BST.prep.frost=false;
+  battleLog('❄️ 凝霜護脈丹抵擋了冰封！')}
+ else if(BST.playerFreeze){BST.playerFreeze=false;battleLog('❄️ 你被冰封，這次行動失效！');round++;endTurn();return true}
+ if(BST.trib&&name==='精金飛劍'){battleLog('⚡ 攻擊法寶無法擊敗天雷，渡劫請使用護身或輔助法寶。');sfx('hurt');return false}
+ BST.artCd=a.cd;BST.lastAct='artifact';BST.basicStreak=0;
+ const info=S.artifactInfo[name]||{quality:0,level:0,affix:''};
+ const grown=artifactBonus4(name),affix=affixOf(info,name)[0];
+ let txt='驅使'+name+'（'+artifactLabel(name)+'）。';
+ const shieldBonus=((S.roots||[]).includes('earth')?7:0)+tbonus('artifactShield');
+ if(name==='精金飛劍'){let d=a.base+Math.floor(grown*4/5)+Math.floor(S.power/8)+tbonus('artifact');
+  if(affix==='pierce'&&BST.intent==='guard'){d+=6;txt+='破罡器紋追加6傷害。'}
+  if(BST.prep&&BST.prep.edge){const bonus=Math.floor(d*.2);d+=bonus;txt+='鋒芒丹增傷+'+bonus+'。'}
+  foe.hp-=d;hitFoe(d);txt+='破防直擊，造成 '+d+' 點傷害！';
+  if(affix==='thunder'){BST.stun=true;txt+='驚雷器紋打斷敵方行動！'}
+  if(affix==='spirit'){const g=Math.min(8,S.maxmp-S.mp);S.mp+=g;txt+='聚氣器紋靈力+'+g+'。'}}
+ else{let shield=Math.floor(a.base*3/5)+Math.floor(grown*2/5)+shieldBonus;
+  if(name==='玄龜護鏡')shield=a.base+Math.floor(grown*3/4)+shieldBonus;
+  if(affix==='earth'){shield+=6;txt+='厚土器紋護盾+6。'}
+  BST.shield+=shield;BST.barrier=affix==='ward'?3:2;
+  txt+='護盾 +'+shield+'、護障'+BST.barrier+'回合。';
+  if(name==='聚靈葫蘆'){const g=Math.min(12+Math.floor(grown/3),S.maxmp-S.mp);S.mp+=g;txt+='靈力 +'+g+'。'}
+  if(name==='鎮心玉笛'&&!BST.trib){BST.weaken=3;txt+='敵攻勢減弱3回合。'}
+  if(affix==='clear'){const g=Math.min(name==='玄龜護鏡'?10:6,S.maxhp-S.hp);S.hp+=g;txt+='清靈器紋氣血+'+g+'。'}}
+ setHeroAnim('cast');battleLog(txt);round++;endTurn();return true};
+
+/* ---------- 物品／配方擴充 ---------- */
+Object.assign(ITEM_KIND,{'鋒芒丹':'prep','凝神丹':'prep','凝霜護脈丹':'prep','清毒丹':'cleanse',
+ '青紋護符':'charm','器紋晶核':'material','上古靈髓':'material'});
+Object.assign(ITEM_DESC,{'鋒芒丹':'戰前服用：下一場法寶直傷+20%','凝神丹':'戰前服用：下一場功法直傷+20%',
+ '凝霜護脈丹':'戰前服用：下一場抵擋第一次冰封','清毒丹':'戰鬥內使用：解除中毒並短暫抗毒',
+ '青紋護符':'裝備後普攻與功法傷害+3（行囊點按裝備/卸下）','器紋晶核':'祭煉材料（拆解掉落法寶取得）',
+ '上古靈髓':'祭煉20級以上材料（妖王掉落）'});
+const VARIANT_SKILLS4=[['玄雷破空','thunder','attack',4,17,'雷靈根專屬，將玄雷凝成一擊'],
+ ['寒魄鎖脈','ice','stun',5,13,'冰靈根專屬，寒氣封敵一瞬'],
+ ['罡風三刃','wind','chain',4,18,'風靈根專屬，風刃三連破勢'],
+ ['曦光養脈','light','heal',5,24,'光靈根專屬，暖光療傷續戰'],
+ ['幽影噬元','shadow','drain',5,17,'影靈根專屬，斬敵取回少量氣血']];
+VARIANT_SKILLS4.forEach(v=>{if(!SKILLS.some(k=>k.name===v[0])){
+ SKILLS.push({name:v[0],group:'scroll',kind:v[2],qi:v[3],cost:0,desc:v[5],base:v[4],
+  minRealm:1,place:'any',days:0,variantRoot:v[1]});
+ SKILL_EL[v[0]]=v[1];ITEM_KIND[v[0]+'殘卷']='scroll';
+ ITEM_DESC[v[0]+'殘卷']='異脈功法殘卷：行囊點按參悟（'+v[5]+'）'}});
+[['鋒芒丹',{herb:2,ore:1,stone:1},2],['凝神丹',{herb:2,ore:1,stone:1},2],
+ ['凝霜護脈丹',{herb:3,ore:1},2],['清毒丹',{herb:2},1],['青紋護符',{ore:2},2]]
+ .forEach(r=>{if(!RECIPES12.some(x=>x[0]===r[0]))RECIPES12.push(r)});
+const NEED_NAME={herb:'藥草',ore:'青紋礦',stone:'靈石',core:'器紋晶核',essence:'上古靈髓'};
+function haveNeed(k){return k==='herb'?(S.bag['山間藥草']||0):k==='ore'?(S.bag['青紋礦']||0)
+ :k==='stone'?S.stones:k==='core'?(S.bag['器紋晶核']||0):(S.bag['上古靈髓']||0)}
+needText=function(need){return Object.entries(need).map(([k,v])=>NEED_NAME[k]+'x'+v).join('＋')};
+canCraft=function(need){return Object.entries(need).every(([k,v])=>haveNeed(k)>=v)};
+function missingText(need){const parts=Object.entries(need)
+ .filter(([k,v])=>haveNeed(k)<v).map(([k,v])=>NEED_NAME[k]+'缺'+(v-haveNeed(k)));
+ return parts.join('、')}
+function payNeeds(need){Object.entries(need).forEach(([k,v])=>{
+ if(k==='herb')S.bag['山間藥草']-=v;else if(k==='ore')S.bag['青紋礦']-=v;
+ else if(k==='stone')S.stones-=v;else if(k==='core')S.bag['器紋晶核']-=v;
+ else S.bag['上古靈髓']-=v})}
+const CRAFT_GATE4={'築基丹':()=>S.sensed?null:'築基丹需要已感氣','結金丹':()=>S.realm>=2?null:'結金丹須達築基後才能煉製',
+ '凝嬰丹':()=>S.realm>=3?null:'凝嬰丹須達金丹後才能煉製','化神丹':()=>S.realm>=4?null:'化神丹須達元嬰後才能煉製',
+ '小延壽丹':()=>S.realm>=1?null:'煉氣後才能煉製延壽丹'};
+let CRAFT_QTY=1;
+function craftQty(q){CRAFT_QTY=Math.max(1,Math.min(30,q));openBag()}
+craftRecipe=function(i,qty){ensureState();qty=Math.max(1,Math.min(30,qty||CRAFT_QTY||1));
+ const [name,need,days]=RECIPES12[i];
+ const gate=CRAFT_GATE4[name]&&CRAFT_GATE4[name]();
+ if(gate){$('bag-info').textContent=gate+'。';sfx('hurt');return false}
+ const total={};Object.entries(need).forEach(([k,v])=>total[k]=v*qty);
+ const miss=missingText(total);
+ if(miss){$('bag-info').textContent='材料不足：'+name+'x'+qty+' 需 '+needText(total)+'（'+miss+'）';sfx('hurt');return false}
+ payNeeds(total);S.bag[name]=(S.bag[name]||0)+qty;S.day+=days*qty;
+ openBag();gainPop(itemIcon(name),'煉成 '+name+' x'+qty+'（'+(days*qty)+'日）');
+ maybeDie();return true};
+const _useItem4=useItem;
+useItem=function(k){ensureState();if(!(S.bag[k]>0))return false;
+ const kind=ITEM_KIND[k];
+ if(kind==='prep'){const key={'鋒芒丹':'edge','凝神丹':'focus','凝霜護脈丹':'frost'}[k];
+  if(S.prep[key]){$('bag-info').textContent=k+'已整備，下一場戰鬥生效，不重複扣。';return false}
+  S.bag[k]--;S.prep[key]=true;openBag();gainPop(itemIcon(k),k+'已整備');return true}
+ if(kind==='charm'){S.charmEquipped=!S.charmEquipped;openBag();
+  gainPop(ITEMS.talisman,S.charmEquipped?'裝備青紋護符（傷害+3）':'卸下青紋護符');return true}
+ if(kind==='scroll'){const skillName=k.replace('殘卷','');
+  const sk=SKILLS.find(x=>x.name===skillName);
+  if(!sk||S.variantRoot!==sk.variantRoot){$('bag-info').textContent='這是對應異靈根才能參悟的殘卷，你的靈根不合，不扣。';sfx('hurt');return false}
+  if(S.learned.includes(skillName)){$('bag-info').textContent='已學會'+skillName+'，不扣殘卷。';return false}
+  if(S.realm<1){$('bag-info').textContent='參悟異脈功法需煉氣境。';return false}
+  S.bag[k]--;S.learned.push(skillName);if(S.loadout.length<4)S.loadout.push(skillName);
+  openBag();flashBig('📜 參悟 '+skillName);return true}
+ if(kind==='cleanse'){$('bag-info').textContent='清毒丹在戰鬥中點「物品」使用，行囊裡不扣。';sfx('hurt');return false}
+ return _useItem4(k)};
+battleItems=function(){return Object.keys(S.bag).filter(k=>S.bag[k]>0
+ &&['pill','talisman','cleanse'].includes(ITEM_KIND[k]))};
+const _useBattleItem4=useBattleItem;
+useBattleItem=function(k){ensureState();if(!(S.bag[k]>0)||!BST)return false;
+ if(k==='清毒丹'){if(BST.playerFreeze&&BST.prep&&BST.prep.frost){BST.playerFreeze=false;BST.prep.frost=false}
+  else if(BST.playerFreeze){BST.playerFreeze=false;battleLog('❄️ 你被冰封，這次行動失效！');round++;endTurn();return true}
+  S.bag[k]--;BST.itemMode=false;BST.playerPoison=0;BST.antidote=2;BST.lastAct='item';BST.basicStreak=0;
+  battleLog('服下清毒丹，解除中毒並獲得2回合抗毒護脈。');round++;endTurn();return true}
+ if(BST.antidote>0){BST.antidote--;if(BST.playerPoison>0)BST.playerPoison=0}
+ return _useBattleItem4(k)};
+const _skillLock4=skillLock;
+skillLock=function(k){if(k.group==='scroll'){
+  if(S.learned.includes(k.name))return null;
+  return'異脈殘卷參悟（行商只賣給對應異靈根，買到殘卷在行囊參悟）'}
+ return _skillLock4(k)};
+
+/* ---------- 戰前丹／護符結算 ---------- */
+const _startBattle4=startBattle;
+startBattle=function(idx){_startBattle4(idx);ensureState();
+ BST.prep={...(S.prep||{})};S.prep={};BST.antidote=0;
+ const prepNames=[BST.prep.edge?'鋒芒丹':null,BST.prep.focus?'凝神丹':null,BST.prep.frost?'凝霜護脈丹':null].filter(Boolean);
+ if(prepNames.length)battleLog($('b-log').innerHTML+'<br>💊 戰前整備生效：'+prepNames.join('、')+'。');
+ renderBattle();renderBattleBtns()};
+function frostGuard(){if(BST&&BST.playerFreeze&&BST.prep&&BST.prep.frost){
+ BST.playerFreeze=false;BST.prep.frost=false;
+ battleLog('❄️ 凝霜護脈丹抵擋了冰封！');return true}return false}
+const _fight4=fight;
+fight=function(kind){frostGuard();
+ const hp0=foe?foe.hp:0;const r=_fight4(kind);
+ if(kind==='atk'&&foe&&foe.hp<hp0&&S.charmEquipped&&!(BST&&BST.trib)){
+  foe.hp-=3;battleLog($('b-log').innerHTML+'<br>青紋護符追加3傷害。');renderBattle()}
+ return r};
+const _castSkill4=castSkill;
+castSkill=function(name){frostGuard();
+ const hp0=foe?foe.hp:0;const r=_castSkill4(name);
+ if(foe&&foe.hp<hp0&&!(BST&&BST.trib)){
+  let bonus=0;const dmg=hp0-foe.hp;
+  if(BST.prep&&BST.prep.focus)bonus+=Math.floor(dmg*.2);
+  if(S.charmEquipped)bonus+=3;
+  if(bonus>0){foe.hp-=bonus;
+   battleLog($('b-log').innerHTML+'<br>'+(BST.prep&&BST.prep.focus?'凝神丹增傷':'')
+    +(S.charmEquipped?'青紋護符+3':'')+'，追加'+bonus+'傷害。');renderBattle()}}
+ return r};
+
+/* ---------- 行商6格／藥棚／大集 ---------- */
+const GOODS4=[['爆炎符',2,13],['雷擊符',2,12],['毒霧符',2,12],['蝕骨毒符',4,8],
+ ['定身符',5,8],['護體符',3,11],['草藥膏',1,13],['回春丹',3,14],['小回靈丹',2,16],
+ ['聚靈丹',5,9],['鋒芒丹',5,6],['凝神丹',5,6],['凝霜護脈丹',4,6],['清毒丹',3,9],
+ ['精金飛劍',7,9,'artifact'],['玄龜護鏡',7,9,'artifact'],['小延壽丹',18,2],
+ ['築基丹',10,5],['凝嬰丹',16,3,'realm3'],['化神丹',24,1,'realm4'],['青紋礦',2,6],
+ ['異脈功法殘卷',8,3,'variant']];
+function goodsPool(){return GOODS4.filter(g=>{
+ if(g[3]==='realm3')return S.realm>=3;
+ if(g[3]==='realm4')return S.realm>=4;
+ if(g[3]==='variant')return S.realm>=1&&!!S.variantRoot;
+ return true})}
+function rollVendorStock(){const pool=goodsPool();
+ const total=pool.reduce((s,g)=>s+g[2],0);const stock=[];
+ for(let slot=0;slot<6;slot++){let n=Math.random()*total,item=pool[0];
+  for(const g of pool){if(n<g[2]){item=g;break}n-=g[2]}
+  let name=item[0],price=item[1],quality=0;
+  if(item[3]==='artifact'){const r=Math.random()*100;
+   quality=r<6?2:r<35?1:0;price+=quality*5}
+  if(name==='小延壽丹'&&S.realm>=3)price+=4;
+  if(item[3]==='variant'){const v=VARIANT_SKILLS4.find(x=>x[1]===S.variantRoot);
+   name=v[0]+'殘卷'}
+  stock.push({name,price,quality,sold:false,artifact:item[3]==='artifact'})}
+ return stock}
+function ensureVendor(){ensureState();
+ if(!S.vendor||S.vendor.day!==S.day)
+  S.vendor={day:S.day,refreshes:0,stock:rollVendorStock()};
+ return S.vendor}
+function refreshVendor(){ensureState();const v=ensureVendor();
+ if(v.refreshes>=1){vendorMsg('每次行商只能刷新一次。');return false}
+ if(S.stones<1){vendorMsg('刷新需1靈石，靈石不足。');return false}
+ S.stones-=1;v.refreshes=1;v.stock=rollVendorStock();
+ if($('scr-vendor').classList.contains('on'))renderVendor();else openBag();
+ gainPop(ITEMS.stone,'貨攤已刷新');return true}
+function buyVendor(i){ensureState();const v=ensureVendor(),g=v.stock[i];
+ if(!g||g.sold)return false;
+ if(S.stones<g.price){vendorMsg('靈石不足：'+g.name+'需'+g.price+'靈石（你有'+S.stones+'）。');return false}
+ S.stones-=g.price;g.sold=true;
+ if(g.artifact){const where=grantArtifact(g.name,g.quality,'shop');
+  vendorMsg('買到'+QUALITIES4[g.quality][0]+'品質'+g.name
+   +(where==='drop'?'（已有同名法寶，這件收入掉落法寶，可拆解）':'，已收入法寶。'))}
+ else{S.bag[g.name]=(S.bag[g.name]||0)+1;vendorMsg('買到'+g.name+'。')}
+ if($('scr-vendor').classList.contains('on'))renderVendor();else openBag();
+ gainPop(itemIcon(g.name),'買到 '+g.name);return true}
+function vendorMsg(t){const el=$('vd-msg')||$('bag-info');if(el)el.textContent=t;sfx('hurt')}
+function vendorHtml(){const v=ensureVendor();
+ return '<div class="box" style="margin-top:10px" id="vd-msg">行商六格（22商品池加權抽取）・你有靈石 '+S.stones
+  +'・刷新 '+(v.refreshes?'已用過':'1靈石限一次')+'・隔日換新商人'
+  +'<br><small>突破丹依境界解鎖（凝嬰丹金丹後、化神丹元嬰後）；異脈殘卷只賣對應異靈根；法寶品質價+5/階。</small></div>'
+  +'<button class="btn" style="width:100%;margin-top:8px;padding:12px" '+(v.refreshes?'disabled':'')
+  +' onclick="refreshVendor()">🔄 刷新六件商品（1靈石）</button>'
+  +'<div class="icard-grid">'+v.stock.map((g,i)=>'<button class="card icard" style="opacity:'+(g.sold?.5:1)+'" '
+   +(g.sold?'disabled':'')+' onclick="buyVendor('+i+')"><img src="'+itemIcon(g.name)+'"><span><b>'
+   +g.name+(g.artifact?'（'+QUALITIES4[g.quality][0]+'）':'')+'　'+g.price+'靈石</b><small>'
+   +(g.sold?'已售出':(ITEM_DESC[g.name]||(g.artifact?'法寶，品質加成+'+QUALITIES4[g.quality][1]:'行商貨品')))+'</small></span></button>').join('')+'</div>'}
+let VENDOR_RETURN='bag';
+function openVendor(ret){ensureState();VENDOR_RETURN=ret||'bag';renderVendor();show('vendor');return true}
+function renderVendor(){$('vd-scene').style.backgroundImage='url('+BGS.market+')';
+ $('vd-hero').src=HERO.stand;$('vd-body').innerHTML=vendorHtml();
+ $('vd-foot').innerHTML=VENDOR_RETURN==='journey'
+  ?'<button class="big-btn big-orange" onclick="closeVendorJourney()">離開行商，繼續歷練</button>'
+  :'<button class="big-btn big-blue" onclick="BAG_TAB=\'shop\';openBag()">回坊市</button>'}
+function closeVendorJourney(){show('journey');chron('你離開行商，繼續趕路。');jStart()}
+const _jBigEvent4=jBigEvent;
+jBigEvent=function(){_jBigEvent4();
+ if(JCHOICE==='merchant'){ensureVendor();
+  $('j-choices').innerHTML='<button class="btn" onclick="openVendor(\'journey\')">🛒 逛行商六格貨攤</button>'
+   +'<button class="btn" onclick="jPick(\'leave\')">不買，趕路</button>'}};
+function herbalistStatus4(){ensureState();const h=S.herbalist;
+ const marketDay=worldDayNow()%7>=5;
+ const here=S.place==='forest'||(S.place==='town'&&marketDay);
+ const discounted=h.helped;
+ return{here,marketDay,discounted,salvePrice:discounted?2:3,restPrice:discounted?1:2,
+  canBuy:h.lastBuyDay===null||S.day-h.lastBuyDay>=7,
+  stockIn:h.lastBuyDay===null?0:Math.max(0,7-(S.day-h.lastBuyDay))}}
+function herbalistHtml(){const h=S.herbalist,st=herbalistStatus4();
+ let html='<div class="sec" style="margin:12px 0 4px">林小滿藥棚（霧竹林常駐，鎮上集日也擺攤）</div>';
+ if(!st.here)return html+'<div class="box">林小滿不在這裡：藥棚在霧竹林；每週後兩天（世界日%7≥5）她也會到青溪鎮擺攤'
+  +(st.marketDay?'（今天是集日，回青溪鎮找她）':'（今天不是集日）')+'。</div>';
+ if(!h.met)return html+'<div class="card master-card"><img src="'+NPC_FACES[2]+'"><span><b style="font-size:17px;margin:0">林小滿</b>'
+  +'<small>「找藥嗎？我叫林小滿，在霧竹林藥棚幫忙。隔幾天會去鎮上買東西。」</small></span></div>'
+  +'<button class="big-btn big-blue" style="width:100%;margin-top:8px;padding:12px" onclick="meetHerbalist()">認識林小滿</button>';
+ html+='<div class="box">交情：'+(st.discounted?'已幫過忙，藥價打折（草藥膏'+st.salvePrice+'銀、包紮'+st.restPrice+'銀）':'尚未幫忙，草藥膏'+st.salvePrice+'銀、包紮'+st.restPrice+'銀')
+  +'・補貨：'+(st.canBuy?'有新貨':'還沒補新貨，過'+st.stockIn+'日再來（7日補貨）')+'</div>';
+ if(!h.helped)html+='<button class="btn" style="width:100%;margin-top:8px;padding:12px" onclick="helpHerbalist()">交山間藥草x1幫她整理藥棚（1日，得1銀＋交情折扣）</button>';
+ html+='<div class="qty-row">'+[1,3,5].map(q=>'<button class="btn" '+(st.canBuy?'':'disabled')
+  +' onclick="buyHerbalist('+q+')">買草藥膏x'+q+'（'+(st.salvePrice*q)+'銀・1日）</button>').join('')+'</div>'
+  +'<button class="btn" style="width:100%;margin-top:8px;padding:12px" onclick="restHerbalist()">藥棚包紮（3日・'+st.restPrice+'銀・氣血+'+(st.discounted?16:12)+'）</button>';
+ return html}
+function meetHerbalist(){ensureState();S.herbalist.met=true;openBag();
+ gainPop(ITEMS.herb,'認識林小滿');return true}
+function helpHerbalist(){ensureState();const h=S.herbalist;
+ if(!h.met||h.helped)return false;
+ if((S.bag['山間藥草']||0)<1){$('bag-info').textContent='幫忙需要1株山間藥草。';sfx('hurt');return false}
+ S.day+=1;S.bag['山間藥草']--;h.helped=true;S.silver+=1;openBag();
+ gainPop(ITEMS.herb,'交情折扣開啟 銀兩+1');maybeDie();return true}
+function buyHerbalist(qty){ensureState();const h=S.herbalist,st=herbalistStatus4();
+ qty=Math.max(1,Math.min(5,qty||1));
+ if(!st.here||!h.met)return false;
+ if(!st.canBuy){$('bag-info').textContent='藥棚還沒補新貨，過'+st.stockIn+'日再來。';sfx('hurt');return false}
+ const price=st.salvePrice*qty;
+ if(S.silver<price){$('bag-info').textContent='銀兩不足：草藥膏x'+qty+'需'+price+'銀。';sfx('hurt');return false}
+ S.day+=1;S.silver-=price;h.lastBuyDay=S.day;h.purchasedQty+=qty;
+ S.bag['草藥膏']=(S.bag['草藥膏']||0)+qty;openBag();
+ gainPop(ITEMS.pill,'草藥膏 x'+qty);maybeDie();return true}
+function restHerbalist(){ensureState();const h=S.herbalist,st=herbalistStatus4();
+ if(S.place!=='forest'||!h.met){$('bag-info').textContent='包紮要在霧竹林藥棚，林小滿也要在場。';sfx('hurt');return false}
+ if(S.hp>=S.maxhp){$('bag-info').textContent='氣血已滿，現在不用包紮。';return false}
+ if(S.silver<st.restPrice){$('bag-info').textContent='藥棚包紮需要'+st.restPrice+'銀。';sfx('hurt');return false}
+ S.day+=3;S.silver-=st.restPrice;
+ const heal=Math.min(st.discounted?16:12,S.maxhp-S.hp);S.hp+=heal;openBag();
+ gainPop(ITEMS.pill,'包紮 氣血+'+heal);maybeDie();return true}
+function marketInfo4(){const d=worldDayNow(),first=365,period=730;
+ let cycle=Math.max(0,Math.floor((d-first)/period)),start=first+cycle*period;
+ if(d>start+30){cycle++;start+=period}
+ return{cycle,start,end:start+30,open:d>=start&&d<=start+30,remaining:Math.max(0,start-d)}}
+function grandMarketHtml(){const m=marketInfo4();
+ let html='<div class="sec" style="margin:12px 0 4px">坊市大集（兩年一度・開30日）</div>';
+ if(m.open)html+='<div class="box">🎪 大集開放中（世界第'+m.start+'–'+m.end+'日，還剩'+(m.end-worldDayNow())+'日）。'
+  +(S.marketCycle===m.cycle?'本屆已參加。':'青溪鎮參加：7日・2銀・感悟+2，每屆一次（需在結束前7日入場）。')+'</div>'
+  +'<button class="btn" style="width:100%;margin-top:8px;padding:12px" '
+  +(S.marketCycle===m.cycle?'disabled':'')+' onclick="visitGrandMarket()">參加坊市大集（青溪鎮・7日・2銀）</button>';
+ else html+='<div class="box">下一屆大集在世界第'+m.start+'日開幕（還差'+m.remaining+'日），開30日。先歷練攢銀兩與見聞。</div>';
+ html+='<div class="box" style="margin-top:8px">🌑 幽冥鬼市：尚未開啟（第6批隱藏世界，本批先標明不做）。</div>';
+ return html}
+function visitGrandMarket(){ensureState();const m=marketInfo4();
+ if(S.place!=='town'){$('bag-info').textContent='坊市大集在青溪鎮，先回鎮上。';sfx('hurt');return false}
+ if(!m.open||worldDayNow()+7>m.end||S.marketCycle===m.cycle){
+  $('bag-info').textContent='大集尚未開始、已結束、本屆已參加，或剩餘天數不足7日。';sfx('hurt');return false}
+ if(S.silver<2){$('bag-info').textContent='參加交易會需2銀。';sfx('hurt');return false}
+ S.day+=7;S.silver-=2;S.insight+=2;S.marketCycle=m.cycle;openBag();
+ flashBig('🎪 坊市大集 感悟+2');maybeDie();return true}
+
+/* ---------- 行囊分頁改版：坊市／煉丹批量／法寶 ---------- */
+function tabsHtml4(){return '<div class="tabs">'+[['bag','行囊'],['shop','坊市'],['craft','煉丹調息'],['artifact','法寶'],['save','存檔']]
+ .map(x=>'<button class="btn'+(BAG_TAB===x[0]?' on':'')+'" onclick="bagTab(\''+x[0]+'\')">'+x[1]+'</button>').join('')+'</div>'}
+const _openBag4=openBag;
+openBag=function(){_openBag4();ensureState();
+ if(BAG_TAB==='shop'){
+  $('bag-list').innerHTML=tabsHtml4()+vendorHtml()+herbalistHtml()+grandMarketHtml()}
+ else if(BAG_TAB==='craft'){
+  let html=tabsHtml4()
+   +'<button class="big-btn big-blue" style="width:100%;margin-top:8px" onclick="rest();openBag()">🧘 調息休整（1日，氣血+8・靈力回滿）</button>'
+   +'<div class="sec" style="margin:10px 0 4px">批量製作數量（至30件，耗時=單件×數量）</div>'
+   +'<div class="qty-row">'+[1,5,10,30].map(q=>'<button class="btn'+(CRAFT_QTY===q?' on':'')
+     +'" onclick="craftQty('+q+')">x'+q+'</button>').join('')+'</div>'
+   +'<div class="sec" style="margin:10px 0 4px">丹藥／符籙／護符配方 '+RECIPES12.length+' 種（照本體 RECIPES）</div><div class="icard-grid">'
+   +RECIPES12.map((r,i)=>{const total={};Object.entries(r[1]).forEach(([k,v])=>total[k]=v*CRAFT_QTY);
+     const miss=missingText(total);
+     const gate=CRAFT_GATE4[r[0]]&&CRAFT_GATE4[r[0]]();
+     return '<button class="card icard" style="opacity:'+(!miss&&!gate?1:.6)+'" onclick="craftRecipe('+i+')">'
+     +'<img src="'+itemIcon(r[0])+'"><span><b>'+r[0]+' x'+CRAFT_QTY+'</b><small>'
+     +needText(total)+'・'+(r[2]*CRAFT_QTY)+'日<br>'+(ITEM_DESC[r[0]]||'')
+     +(gate?'<br><span class="miss">'+gate+'</span>':miss?'<br><span class="miss">缺'+miss+'</span>':'<br><span class="ok">材料齊全</span>')
+     +'</small></span></button>'}).join('')+'</div>';
+  $('bag-list').innerHTML=html}
+ else if(BAG_TAB==='artifact'){
+  let html=tabsHtml4()
+   +'<div class="sec" style="margin:8px 0 4px">已擁有（點按裝備，戰鬥點「法寶」施放；品質/器紋/祭煉計入威力）</div><div class="icard-grid">'
+   +(S.artifacts.length?S.artifacts.map(n=>{const info=S.artifactInfo[n];
+     const c=info.level<30?upgradeCost4(info.level+1):null;
+     return '<div class="card icard" style="align-items:flex-start;'+(S.equipped===n?'outline:3px solid #943F2D':'')+'">'
+     +'<img src="'+ITEMS.sword+'"><span style="flex:1"><b>'+n+(S.equipped===n?' ⚔本命':'')+'</b>'
+     +'<small>'+artifactLabel(n)+'<br>'+ART12[n].desc+'・冷卻'+ART12[n].cd+'回合</small>'
+     +'<span style="display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:6px">'
+     +'<button class="btn" style="padding:9px 2px;font-size:15px" onclick="equipArtifact(\''+n+'\')">'+(S.equipped===n?'卸下':'裝備')+'</button>'
+     +(c?'<button class="btn" style="padding:9px 2px;font-size:15px" onclick="upgradeArtifact(\''+n+'\')">祭煉'+c.level+'級</button>'
+       :'<button class="btn" style="padding:9px 2px;font-size:15px" disabled>祭煉滿級</button>')
+     +'</span>'+(c?'<small>祭煉需'+REALMS[c.realm]+'境・'+needText(c.needs)+'・銀兩'+c.silver+'・'+c.days+'日'
+       +(missingText(c.needs)?'<br><span class="miss">缺'+missingText(c.needs)+'</span>':'')+'</small>':'')
+     +'</span></div>'}).join(''):'<div class="box">尚無法寶，集材料祭煉或向行商購買。</div>')+'</div>';
+  if(S.artifactDrops.length)html+='<div class="sec" style="margin:10px 0 4px">掉落法寶（可拆解：2日，器核2–3＋青紋礦1）</div><div class="icard-grid">'
+   +S.artifactDrops.map((d,i)=>'<div class="card icard"><img src="'+ITEMS.sword+'"><span style="flex:1"><b>'
+    +d.name+'（'+QUALITIES4[d.quality][0]+'）</b><small>'+affixOf(d,d.name)[1]+'器紋・來源'
+    +(d.source==='shop'?'行商':'強敵掉落')+'</small>'
+    +'<button class="btn" style="width:100%;margin-top:6px;padding:9px 2px;font-size:15px" onclick="dismantleArtifact('+i+')">拆解</button>'
+    +'</span></div>').join('')+'</div>';
+  html+='<div class="sec" style="margin:10px 0 4px">祭煉新法寶（32件全量排第5批，本批先接4件品質/祭煉/拆解）</div><div class="icard-grid">'
+   +ARTIFACTS2.map((a,i)=>{const d=ART12[a[0]];
+    return '<button class="card icard" onclick="craftArtifact('+i+')"><img src="'+ITEMS.sword+'"><span><b>'+a[0]+'</b><small>需'
+    +REALMS[d.minRealm]+'・'+needText(d.need)+'・'+d.days+'日<br>'+d.desc
+    +(S.artifacts.includes(a[0])?'<br><span class="ok">已擁有</span>':'')+'</small></span></button>'}).join('')+'</div>'
+   +'<div class="box" style="margin-top:8px">已裝備的法寶即本命法寶：輪迴時可選擇原物帶走（品質/器紋/祭煉等級保留），或改選感悟+4。目前本命：<b>'+(S.equipped||'尚未裝備')+'</b></div>';
+  $('bag-list').innerHTML=html}
+ else if(BAG_TAB==='bag'){
+  const prepNames=[S.prep.edge?'鋒芒丹':null,S.prep.focus?'凝神丹':null,S.prep.frost?'凝霜護脈丹':null].filter(Boolean);
+  if(prepNames.length||S.charmEquipped)
+   $('bag-list').innerHTML+='<div class="box" style="margin-top:8px">'
+    +(prepNames.length?'💊 戰前整備：'+prepNames.join('、')+'（下一場戰鬥生效）<br>':'')
+    +(S.charmEquipped?'🪬 青紋護符裝備中（普攻與功法傷害+3）':'')+'</div>'}};
+const _openSkills4=openSkills;
+openSkills=function(){_openSkills4();ensureState();
+ if(SK_TAB==='sect'){
+  let extra='';
+  if(S.school&&S.school!=='wanderer')
+   extra+='<button class="big-btn big-orange" style="width:100%;margin-top:10px;padding:13px" onclick="openSectBase()">🏯 進入'+SECT_BASE4[S.school].title+'駐地（設施/師父/輪值/同門/離宗）</button>'
+    +'<div class="box" style="margin-top:8px">師門任務先接取、完成後覆命；晉升在駐地「晉升離宗」分頁（內門累計貢獻9、親傳22+築基）。</div>';
+  else if(S.school==='wanderer')
+   extra+='<div class="box" style="margin-top:8px"><b>散修尋訪路徑</b>：斷石刀（霧竹林・煉氣・銀2）、遊身步（青溪鎮・煉氣・銀3）、吐納療傷（霧竹林・築基・銀5）、封脈指（古洞府・築基・銀6）、引流歸息（古洞府・金丹・銀8）。到地點後在未學分頁學習。</div>'
+    +'<button class="big-btn big-blue" style="width:100%;margin-top:8px;padding:13px" onclick="skTab(\'unlearned\')">去未學功法尋訪</button>';
+  else{const last=Math.max(-90,...Object.values(S.sectExits).map(x=>x.worldDay));
+   if(worldDayNow()<last+90)extra+='<div class="box" style="margin-top:8px">離宗後尚須等待 '+(last+90-worldDayNow())+' 日才能再拜他宗。</div>'}
+  $('sk-list').innerHTML+=extra}};
+
+/* ---------- 戰鬥勝利：宗主結算／法寶掉落 ---------- */
+const _winBattle4=winBattle;
+winBattle=function(){ensureState();
+ if(BST&&BST.sectDuel){const id=BST.sectDuel;
+  if(autoT){clearInterval(autoT);autoT=null}
+  S.wins++;BST=null;musicSync('daily');
+  const name=SCHOOLS[id];clearSect(true);
+  S.sectExits[id]={worldDay:worldDayNow(),outcome:'won'};
+  autoSave('leave-sect-duel');
+  $('s-hero').src=HERO.victory;$('s-chest').src=ITEMS.sword;
+  $('s-big').textContent='宗主戰勝出！';
+  $('s-sub').textContent='擊敗'+name+'宗主，保留本門功法離宗。沒有普通戰利品。';
+  $('s-rows').innerHTML=[['離宗方式','挑戰宗主勝出'],['保留','本門功法'],
+   ['限制','90日不可再拜他宗，本世不可再回'+name]]
+   .map(r=>'<div class="row"><span>'+r[0]+'</span><b>'+r[1]+'</b></div>').join('');
+  show('settle');flashBig('⚔️ 離宗成功');return true}
+ const tier=foe?foe.tier:0,foeName=foe?foe.name:'';
+ let dropNote='';
+ if(tier>=1){const band=S.realm<=1?{elite:20,ancient:40,minQ:0,maxRealm:1}
+   :S.realm<=3?{elite:30,ancient:70,minQ:1,maxRealm:3}
+   :{elite:50,ancient:100,minQ:2,maxRealm:5};
+  const chance=(tier===2?band.ancient:band.elite)/1000;
+  if(Math.random()<chance){const pool=ARTIFACTS2.map(a=>a[0])
+     .filter(n=>ART12[n].minRealm<=band.maxRealm);
+    const name=pool[Math.floor(Math.random()*pool.length)];
+    const quality=band.minQ+(Math.random()<.5?0:1);
+    const where=grantArtifact(name,quality,'drop');
+    dropNote='掉落'+QUALITIES4[quality][0]+'品質'+name
+     +(where==='drop'?'（收入掉落法寶，可拆解）':'（已收入法寶）')}
+  if(tier===2&&Math.random()<.3){S.bag['上古靈髓']=(S.bag['上古靈髓']||0)+1;
+   dropNote+=(dropNote?'、':'')+'上古靈髓x1'}}
+ const r=_winBattle4();
+ if(dropNote){$('s-rows').innerHTML+='<div class="row"><span>強敵掉落</span><b>'+dropNote+'</b></div>';
+  $('s-sub').textContent+=' '+dropNote+'。'}
+ return r};
+
+/* ---------- 首頁入口 ---------- */
+(function(){const boss=$('boss-btn');if(!boss||$('sectbase-btn'))return;
+ const row=document.createElement('div');
+ row.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px';
+ row.innerHTML='<button class="big-btn big-blue" id="sectbase-btn" onclick="openSectBase()">🏯 宗門駐地</button>'
+  +'<button class="big-btn big-orange" id="market-btn" onclick="BAG_TAB=\'shop\';openBag()">🛒 坊市・藥棚</button>';
+ const anchor=$('residence-btn')?$('residence-btn').parentElement:boss;
+ anchor.after(row)})();
+const _renderHome4=renderHome;
+renderHome=function(){_renderHome4();ensureState();
+ const sb=$('sectbase-btn');
+ if(sb)sb.textContent=S.school&&S.school!=='wanderer'?'🏯 '+SECT_BASE4[S.school].title.split(' · ')[1]+'駐地'
+  :S.school==='wanderer'?'🏯 散修尋訪':'🏯 宗門駐地';
+ const mb=$('market-btn');const m=marketInfo4();
+ if(mb)mb.textContent=m.open?'🎪 坊市大集開放中':'🛒 坊市・藥棚';
+ const place=$('h-place');
+ if(place)place.textContent+='　'+(m.open?'🎪大集至世界第'+m.end+'日':'大集還差'+m.remaining+'日')};
+
+ensureState();
+Object.assign(window,{openSectBase,sbTab,useFacility,upgradeFacility,sectPromote,
+ acceptDuty,claimDuty,startSectStory,chooseSectStory,claimSectStory,
+ leaveSectPaid,startSectDuel,openVendor,renderVendor,closeVendorJourney,
+ refreshVendor,buyVendor,ensureVendor,rollVendorStock,goodsPool,
+ meetHerbalist,helpHerbalist,buyHerbalist,restHerbalist,herbalistStatus4,
+ marketInfo4,visitGrandMarket,craftQty,upgradeArtifact,dismantleArtifact,
+ grantArtifact,artifactBonus4,artifactLabel,upgradeCost4,makeArtifactInfo,
+ SECT_BASE4,GOODS4,QUALITIES4,AFFIXES4,LEAVE_FEES,UPGRADES4});
+})();
+
 </script>
+
