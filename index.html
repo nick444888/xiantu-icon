@@ -4773,3 +4773,290 @@ if(typeof _renderDeathOld==='function'){
 window.__journeyUx={updateJourneyBtn,showJourneyEventModal,showCeremony};
 })();
 </script>
+<script>
+/* 選牌手牌＋指令戰鬥（2026-12-17）：學輪回修仙傳一直有牌選、活俠傳指令戰鬥節奏與演出；
+   不抄程式文案圖片，不做嘴攻招牌機制。仙途本體數值公式不動。 */
+(function(){
+'use strict';
+var css=document.createElement('style');css.textContent=
+'#next-step{display:none!important}'+'#b-btns{display:block!important}'+'.bcmd{min-width:0}.bcmd small{white-space:normal;word-break:break-all}'+'#scr-home .cute-avatar{width:52px!important;height:52px!important}'+'#scr-home .res{padding:4px 2px!important;font-size:13.5px}'+'#scr-home .expbar{padding:3px 8px!important;font-size:13px;margin-top:5px!important}'+'#h-place{display:none!important}'+'#stage-track{margin-top:5px!important}#stage-track span{padding:3px 0!important}'+'#ml-card{padding:6px 9px!important;margin-top:6px!important}#ml-card img{width:34px!important;height:34px!important}'+'#place-cards{gap:6px!important;margin-top:6px!important}.place-card{height:50px!important;min-height:50px!important}'+'.hcard img{width:38px;height:38px}.hcard .hf{min-height:26px}'+'#home-more summary{padding:7px 10px!important;font-size:14px!important}'+'#scr-home .bottom-nav{margin-top:6px!important;padding:4px 0!important}'+
+'#scr-home .big-btns{display:none!important}'+
+'#hand-wrap{margin:8px 0 2px}'+
+'#hand-title{font-size:13px;font-weight:900;letter-spacing:2px;color:#514638;margin:0 2px 5px;display:flex;justify-content:space-between}'+
+'#hand{display:flex;gap:8px}'+
+'.hcard{flex:1;min-width:0;background:#FFF8E8;border:2px solid #211F16;border-radius:10px;padding:8px 4px 7px;text-align:center;cursor:pointer;box-shadow:2px 3px 0 rgba(33,31,22,.35);color:#211F16;font-family:inherit;transition:transform .18s,opacity .18s}'+
+'.hcard:active{transform:translateY(-6px) scale(1.03)}'+
+'.hcard img{width:44px;height:44px;object-fit:contain;display:block;margin:0 auto}'+
+'.hcard .hn{font-weight:900;font-size:15.5px;margin:2px 0 1px;white-space:nowrap}'+
+'.hcard .hf{font-size:11.5px;color:#514638;line-height:1.35;min-height:31px;font-weight:700}'+
+'.hcard .hc{font-size:11.5px;color:#943F2D;font-weight:900}'+
+'.hcard .htag{display:inline-block;font-size:11px;font-weight:900;padding:0 7px;border-radius:8px;background:#943F2D;color:#fff;margin-bottom:2px}'+
+'.hcard .htag.gold{background:#B29558}.hcard .htag.blue{background:#234456}'+
+'.hcard.rare{border-color:#B29558;box-shadow:0 0 0 2px #B29558,2px 3px 0 rgba(33,31,22,.35);background:#FFF3D6}'+
+'.hcard.rec{animation:handpulse 1.2s ease-in-out infinite}'+
+'@keyframes handpulse{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}'+
+'.hcard.fly{transform:translateY(-46px) scale(1.08) rotate(-3deg);opacity:0}'+
+'.hcard.deal{animation:dealin .3s ease-out}'+
+'@keyframes dealin{from{transform:translateY(26px);opacity:0}to{transform:translateY(0);opacity:1}}'+
+/* 戰鬥四指令 */
+'#b-cmds{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:7px;margin-top:8px}'+
+'.bcmd{padding:11px 2px 9px;border:2.5px solid #211F16;border-radius:9px;background:#FFF8E8;color:#211F16;font-family:inherit;font-weight:900;font-size:16.5px;cursor:pointer;box-shadow:2px 3px 0 rgba(33,31,22,.35);text-align:center}'+
+'.bcmd small{display:block;font-size:11px;font-weight:700;color:#514638;margin-top:1px}'+
+'.bcmd:active{transform:translateY(2px);box-shadow:1px 1px 0 rgba(33,31,22,.35)}'+
+'.bcmd:disabled{opacity:.45;cursor:default}'+
+'.bcmd.ult-ready{background:linear-gradient(180deg,#F3D98B,#D9A94F);animation:handpulse 1s ease-in-out infinite}'+
+'#b-charge{margin-top:7px;background:rgba(237,224,201,.95);border:2px solid #211F16;border-radius:6px;padding:4px 9px;font-size:12.5px;font-weight:900;display:flex;align-items:center;gap:8px}'+
+'#b-charge .bar{flex:1;height:12px;background:#CBB98A;border:1.5px solid #211F16;border-radius:6px;overflow:hidden}'+
+'#b-charge .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#943F2D,#D9A94F);transition:width .35s}'+
+'#b-sub{display:flex;gap:6px;margin-top:7px}'+
+'#b-sub .btn{flex:1;padding:8px 2px;font-size:13.5px}'+
+'#b-intent{position:absolute;left:8px;bottom:8px;z-index:4;background:rgba(33,31,22,.88);color:#FFF6DE;border:2px solid #D9A94F;border-radius:8px;padding:4px 9px;font-size:13.5px;font-weight:900;max-width:62%}'+
+'#b-intent.heavy{background:#943F2D;animation:handpulse .8s ease-in-out infinite}'+
+'#ult-fx{position:absolute;inset:0;z-index:60;display:none;align-items:center;justify-content:center;background:radial-gradient(circle,rgba(243,217,139,.25),rgba(24,19,12,.72));pointer-events:none}'+
+'#ult-fx.on{display:flex}'+
+'#ult-fx div{font-size:40px;font-weight:900;letter-spacing:6px;color:#FFF6DE;text-shadow:3px 3px 0 #943F2D,-1px -1px 0 #211F16;animation:ultzoom .9s ease-out}'+
+'@keyframes ultzoom{0%{transform:scale(.4);opacity:0}35%{transform:scale(1.15);opacity:1}100%{transform:scale(1);opacity:1}}'+
+'.dmg.crit{font-size:30px!important;color:#D9A94F!important;text-shadow:2px 2px 0 #943F2D}';
+document.head.appendChild(css);
+function $(id){return document.getElementById(id)}
+function safeSfx(k){try{sfx(k)}catch(e){}}
+
+/* ---------- 一、手牌 ---------- */
+var handSig='',handForce=true,handCards=[];
+function mlReady(){var c=$('ml-card');return !!(c&&c.classList.contains('ready'))}
+function recommendedId(){
+ try{
+  if(!S.sensed)return'sense';
+  if(S.exp>=RTH[S.realm]&&S.realm<5)return'break';
+  if(S.hp<S.maxhp*0.35)return'heal';
+  if(!S.school&&S.realm>=1)return'apprentice';
+  return'journey';
+ }catch(e){return'journey'}
+}
+function cardPool(){
+ var rec=recommendedId(),pool=[];
+ function add(id,img,name,fx,cost,fn,opts){opts=opts||{};
+  pool.push({id:id,img:img,name:name,fx:fx,cost:cost,fn:fn,rare:!!opts.rare,
+   tag:opts.tag||(id===rec?'推薦':''),rec:id===rec,pri:opts.pri||0});}
+ if(!S.sensed)add('sense',ITEMS.gourd,'感氣入門','靜坐感氣，學青雲訣','3日',function(){cultivate()},{pri:9});
+ else if(S.exp>=RTH[S.realm]&&S.realm<5)
+  add('break',ITEMS.talisman,'突破'+REALMS[S.realm+1],'修為已滿，迎劫破境','天劫',function(){cultivate()},{rare:true,tag:'破境',pri:9});
+ else add('cultivate',ITEMS.gourd,'閉關修煉','修為精進，靈力回滿','數日',function(){cultivate()},{pri:S.place==='cave'?4:2});
+ if(S.hp<S.maxhp*0.35)add('heal',ITEMS.pill,'療傷休養','氣血偏低，先養好再闖','居所',function(){openResidence()},{pri:8});
+ else if(S.hp<S.maxhp*0.85)add('rest',ITEMS.pill,'調息休整','氣血+8，靈力回滿','1日',function(){rest()},{pri:1});
+ if(!S.school&&S.realm>=1)add('apprentice',ITEMS.book,'拜師學藝','入宗門學本門功法','雲隱山門',function(){
+   if(S.place==='sect')openSkills();else travel('sect')},{pri:7});
+ if(mlReady())add('mainline',ITEMS.talisman,'主線推進','門檻已達成，去處理','特殊',function(){
+   var b=$('ml-go');if(b)b.click();else openPeople()},{rare:true,tag:'主線',pri:6});
+ add('journey',ITEMS.sword,'三十天歷練','自動滾動，大事跳窗','30日',function(){openJourney()},
+  {pri:S.place==='forest'?5:3});
+ add('explore',ITEMS.herb,'探索機緣','奇遇、材料、妖獸','1日',function(){explore()},{pri:3});
+ add('alchemy',ITEMS.pill,'煉丹製器','丹藥法寶，坊市工坊','材料',function(){BAG_TAB='craft';openBag()},
+  {pri:S.place==='town'?4:1});
+ add('market',ITEMS.stone,'坊市藥棚','買丹藥材料看大集','銀兩',function(){BAG_TAB='shop';openBag()},
+  {pri:S.place==='town'?4:1});
+ if(S.realm>=1)add('zones',ITEMS.chest,'秘境狩獵','解鎖秘境，挑戰妖王','2日入境',function(){openZones()},
+  {rare:S.realm>=2,tag:S.realm>=2?'奇':'',pri:2});
+ if(S.school)add('sectbase',ITEMS.book,'宗門駐地','設施、師門任務','宗門',function(){openSectBase()},
+  {pri:S.place==='sect'?5:2});
+ add('people',ITEMS.book,'江湖人物','宗門、同門、主線','—',function(){openPeople()},{pri:1});
+ add('mini',ITEMS.chest,'小遊戲','火候、煉器、心魔辨識','每日',function(){openMiniMenu()},{pri:1});
+ return pool;
+}
+function dealHand(){
+ var pool=cardPool();
+ var rec=pool.filter(function(c){return c.rec})[0]||pool[0];
+ var rest=pool.filter(function(c){return c!==rec});
+ rest.sort(function(a,b){return (b.pri+Math.random()*3)-(a.pri+Math.random()*3)});
+ handCards=[rec].concat(rest.slice(0,2));
+ return handCards;
+}
+function ensureHandUI(){
+ var home=$('scr-home');if(!home||$('hand-wrap'))return;
+ var bottom=home.querySelector('.cute-bottom');if(!bottom)return;
+ var wrap=document.createElement('div');wrap.id='hand-wrap';
+ wrap.innerHTML='<div id="hand-title"><span>✦ 選一張牌，接著走</span><span id="hand-hint"></span></div><div id="hand"></div>';
+ var nav=bottom.querySelector('.bottom-nav');
+ if(nav)bottom.insertBefore(wrap,nav);else bottom.appendChild(wrap);
+}
+function renderHand(){
+ ensureHandUI();
+ var hand=$('hand');if(!hand)return;
+ var sig=[S.sensed?1:0,S.realm,S.exp>=RTH[S.realm]?1:0,
+  S.hp<S.maxhp*0.35?0:(S.hp<S.maxhp*0.85?1:2),S.school||'',S.place,mlReady()?1:0].join('|');
+ if(!handForce&&sig===handSig&&hand.children.length===3)return;
+ handSig=sig;handForce=false;
+ var cards=dealHand();
+ hand.innerHTML='';
+ cards.forEach(function(c,i){
+  var b=document.createElement('button');
+  b.className='hcard deal'+(c.rare?' rare':'')+(c.rec?' rec':'');
+  b.style.animationDelay=(i*0.07)+'s';
+  b.dataset.card=c.id;
+  b.innerHTML=(c.tag?'<span class="htag'+(c.rare?' gold':'')+'">'+c.tag+'</span>'
+    :'<span class="htag blue" style="visibility:hidden">.</span>')
+   +'<img src="'+c.img+'"><div class="hn">'+c.name+'</div>'
+   +'<div class="hf">'+c.fx+'</div><div class="hc">'+c.cost+'</div>';
+  b.onclick=function(){
+   if(b.classList.contains('fly'))return;
+   b.classList.add('fly');safeSfx('coin');handForce=true;
+   setTimeout(function(){try{c.fn()}catch(e){} setTimeout(renderHand,300)},230);
+  };
+  hand.appendChild(b);
+ });
+}
+var _renderHomeHand=window.renderHome;
+if(typeof _renderHomeHand==='function'){
+ window.renderHome=function(){var r=_renderHomeHand.apply(this,arguments);
+  try{renderHand()}catch(e){} return r};
+}
+try{renderHand()}catch(e){}
+
+/* ---------- 二、指令戰鬥：揮劍／法術／固守／絕招 ---------- */
+function charge(){if(!BST)return 0;if(typeof BST.charge!=='number')BST.charge=0;return BST.charge}
+function addCharge(n){if(!BST)return;BST.charge=Math.max(0,Math.min(100,charge()+n))}
+var INTENT_SHORT={attack:'⚔️ 撲擊將至',heavy:'🔥 蓄力重擊！',guard:'🛡️ 守勢',
+ cast_poison:'☠️ 毒術前兆',cast_freeze:'❄️ 冰封前兆',cast_seal:'🔒 封術前兆'};
+function intentShort(){
+ if(!BST||!foe)return'';
+ if(BST.trib)return BST.intent==='heavy'?'🔥 狂雷轟頂':'⚡ 天雷降世';
+ return INTENT_SHORT[BST.intent]||'⚔️ 攻擊將至';
+}
+function ensureBattleUI(){
+ var foePanel=$('b-foepanel');
+ if(foePanel&&!$('b-intent')){
+  var d=document.createElement('div');d.id='b-intent';foePanel.appendChild(d);
+ }
+ if(!$('ult-fx')){
+  var fx=document.createElement('div');fx.id='ult-fx';fx.innerHTML='<div></div>';
+  $('wrap').appendChild(fx);
+ }
+}
+var _renderBattleCmd=window.renderBattle;
+if(typeof _renderBattleCmd==='function'){
+ window.renderBattle=function(){var r=_renderBattleCmd.apply(this,arguments);
+  try{ensureBattleUI();var d=$('b-intent');
+   if(d){d.textContent=intentShort();d.className=BST&&BST.intent==='heavy'?'heavy':'';d.id='b-intent'}
+  }catch(e){}
+  return r};
+}
+function skillMenuHtml(){
+ var usable=SKILLS.filter(function(k){return S.loadout.includes(k.name)&&S.learned.includes(k.name)});
+ if(!usable.length)return'<div class="box">尚未配置功法，只能揮劍固守。感氣學青雲訣後到功法閣配置。</div>';
+ return'<div class="sec" style="margin:8px 0 4px">法術・已配置功法（點招施放）</div>'
+  +usable.map(function(k){
+    var af=affinityOf(k),left=Math.max(0,((BST.cds||{})[k.name]||0)-round);
+    var sealed=BST.playerSeal>0;
+    return'<button class="btn" style="margin:3px;padding:9px 12px" '
+     +((S.mp<k.qi||left>0||sealed)?'disabled':'')+' onclick="castSkill(\''+k.name+'\')">'+k.name
+     +'<small> 靈力'+k.qi+(af>1?' ×'+af.toFixed(2):'')+(left>0?' 冷卻'+left:'')+(sealed?' 封脈':'')+'</small></button>';
+   }).join('');
+}
+window.renderBattleBtns=function(){
+ ensureState();ensureBattleUI();
+ if(BST){BST.cds=BST.cds||{};BST.intent=BST.intent||'attack';charge()}
+ var art=S.equipped&&ART12[S.equipped],cd=BST?(BST.artCd||0):0;
+ var trib=BST&&BST.trib,ch=charge(),ultOk=ch>=100&&!trib;
+ $('b-btns').style.gridTemplateColumns='1fr';
+ $('b-btns').innerHTML=
+  '<div id="b-cmds">'
+  +'<button class="bcmd" onclick="fight(\'atk\')">揮劍<small>'+(trib?'天雷不可斬':'普攻・集氣+25')+'</small></button>'
+  +'<button class="bcmd" onclick="toggleSkillMenu()">法術<small>已配功法</small></button>'
+  +'<button class="bcmd" onclick="fight(\'def\')">固守<small>減傷回靈・集氣+30</small></button>'
+  +'<button class="bcmd'+(ultOk?' ult-ready':'')+'" '+(ultOk?'':'disabled')
+  +' onclick="ultSkill()">絕招<small>'+(trib?'渡劫不可用':(ultOk?'集氣已滿！':'集氣 '+ch+'/100'))+'</small></button>'
+  +'</div>'
+  +'<div id="b-charge"><span>集氣</span><span class="bar"><i style="width:'+ch+'%"></i></span><span>'+ch+'/100</span></div>'
+  +'<div id="b-sub">'
+  +'<button class="btn" onclick="toggleBattleItems()">物品</button>'
+  +'<button class="btn" '+(art&&cd<=0?'':'disabled')+' onclick="useArtifact()">法寶'+(cd>0?'('+cd+')':'')+'</button>'
+  +'<button class="btn" onclick="flee()">'+(trib?(BST.trib.protection?'退劫':'不可退'):'退走')+'</button>'
+  +'<button class="btn" onclick="toggleAutoMenu()">自動▾</button>'
+  +'</div>'
+  +(BST&&BST.autoMode?'<div id="b-sub"><button class="btn" onclick="autoBattle(\'atk\')">搶攻（自動）</button>'
+    +'<button class="btn" onclick="autoBattle(\'def\')">固守（自動）</button></div>':'');
+ if(BST&&BST.itemMode){
+  var items=battleItems();
+  $('b-skills').innerHTML='<div class="sec" style="margin:8px 0 4px">選物品使用（符籙也在這）</div><div class="icard-grid">'
+   +(items.length?items.map(function(k){
+      return'<button class="card icard" onclick="useBattleItem(\''+k+'\')"><img src="'+itemIcon(k)
+       +'"><span><b>'+k+' x'+S.bag[k]+'</b><small>'+(ITEM_DESC[k]||'')+'</small></span></button>';
+     }).join('')
+    :'<div class="box">沒有丹藥或符籙。</div>')+'</div>'
+   +'<button class="btn" style="margin-top:8px;padding:10px 18px" onclick="toggleBattleItems()">返回指令</button>';
+  return;
+ }
+ $('b-skills').innerHTML=(BST&&BST.skillMode)?skillMenuHtml():'';
+};
+window.toggleSkillMenu=function(){if(!BST)return;BST.skillMode=!BST.skillMode;BST.itemMode=false;renderBattleBtns()};
+window.toggleAutoMenu=function(){if(!BST)return;BST.autoMode=!BST.autoMode;renderBattleBtns()};
+
+/* 集氣累積：揮劍+25、固守+30（並回靈力4）、法術+20、受擊+15 */
+var _fightCmd=window.fight;
+window.fight=function(kind){
+ var r0=round,hp0=S.hp;
+ var r=_fightCmd.apply(this,arguments);
+ try{
+  if(BST&&round!==r0&&S.hp===hp0){
+   if(kind==='atk')addCharge(25);
+   if(kind==='def'){addCharge(30);S.mp=Math.min(S.maxmp,S.mp+4)}
+   renderBattle();renderBattleBtns();
+  }
+ }catch(e){}
+ return r;
+};
+var _castCmd=window.castSkill;
+window.castSkill=function(name){
+ var r0=round;
+ var r=_castCmd.apply(this,arguments);
+ try{
+  if(BST&&round!==r0){addCharge(20);BST.skillMode=false;renderBattle();renderBattleBtns()}
+ }catch(e){}
+ return r;
+};
+var _endTurnCmd=window.endTurn;
+if(typeof _endTurnCmd==='function'){
+ window.endTurn=function(){
+  var hp0=S.hp,b0=BST;
+  var r=_endTurnCmd.apply(this,arguments);
+  setTimeout(function(){
+   try{if(BST&&BST===b0&&S.hp<hp0&&foe&&foe.hp>0){addCharge(15);renderBattleBtns()}}catch(e){}
+  },720);
+  return r;
+ };
+}
+/* 絕招：集氣滿釋放最強已學功法的強化版（原公式×1.8，不耗靈力）；無功法用凡武絕招（普攻公式×2） */
+window.ultSkill=function(){
+ ensureState();if(!foe||!BST||S.dead)return;
+ if(BST.trib){battleLog('⚡ 天雷不可被擊敗，絕招無用。護架、療傷、護體撐過這一重。');safeSfx('hurt');return}
+ if(charge()<100){battleLog('集氣未滿（'+charge()+'/100），揮劍、固守、施法都能集氣。');return}
+ if(typeof frozenCheck==='function'&&frozenCheck())return;
+ BST.charge=0;BST.skillMode=false;BST.lastAct='ult';BST.basicStreak=0;
+ var dmgKinds=['attack','chain','pierce','heavy','stun','drain'];
+ var usable=SKILLS.filter(function(k){return S.loadout.includes(k.name)&&S.learned.includes(k.name)
+   &&dmgKinds.includes(k.kind)}).sort(function(a,b){return b.base-a.base});
+ var name,d;
+ if(usable.length){
+  var k=usable[0],af=affinityOf(k),power=Math.floor(S.power/6)+S.realm*2;
+  name=k.name+'・絕';
+  d=Math.round((k.base+power)*af*1.8);
+  if(k.kind==='stun'){BST.stun=true;BST.stunUntil=round+4}
+ }else{
+  name='凡武絕招';
+  d=(5+Math.floor(S.power/7)+S.realm*2+tbonus('attack'))*2;
+ }
+ if(typeof guardCutApply==='function')d=guardCutApply(d,true);
+ foe.hp-=d;
+ setHeroAnim('attack');hitFoe(d);
+ ensureBattleUI();
+ var fx=$('ult-fx');fx.querySelector('div').textContent=name;fx.classList.add('on');
+ safeSfx('big');
+ setTimeout(function(){fx.classList.remove('on')},950);
+ battleLog('集氣爆發——<b>'+name+'</b>！<br><span style="color:#943F2D;font-size:19px">造成 '+d+' 點傷害！</span>');
+ round++;endTurn();
+};
+window.__handBattle={renderHand:renderHand,dealHand:dealHand,recommendedId:recommendedId,
+ charge:charge,addCharge:addCharge,intentShort:intentShort};
+})();
+
+</script>
